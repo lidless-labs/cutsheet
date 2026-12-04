@@ -37,6 +37,18 @@ func TestFirstRunRequestChecks(t *testing.T) {
 		{name: "same-origin IPv4", host: "127.0.0.1:8633", headers: http.Header{"Origin": {"http://127.0.0.1:8633"}}},
 		{name: "same-origin localhost", host: localHost, headers: http.Header{"Origin": {"http://localhost:8633"}}},
 		{name: "configured origin", host: localHost, headers: http.Header{"Origin": {corsOrigin}}},
+		{name: "IPv4-mapped loopback", host: "[::ffff:127.0.0.1]:8633"},
+		{name: "trailing-dot localhost", host: "localhost.:8633", wantHint: "localhost Host"},
+		{name: "short IPv4 form", host: "127.1:8633", wantHint: "localhost Host"},
+		{name: "hex IPv4 form", host: "0x7f.0.0.1:8633", wantHint: "localhost Host"},
+		{name: "extra port segment", host: "127.0.0.1:8633:extra", wantHint: "localhost Host"},
+		{name: "non-numeric port", host: "127.0.0.1:evil.example", wantHint: "localhost Host"},
+		{name: "localhost-prefixed name", host: "localhost.evil.example:8633", wantHint: "localhost Host"},
+		{name: "cross-site fetch metadata", host: localHost, headers: http.Header{"Sec-Fetch-Site": {"cross-site"}}, wantHint: "cross-site"},
+		{name: "same-origin fetch metadata", host: localHost, headers: http.Header{"Sec-Fetch-Site": {"same-origin"}, "Origin": {"http://localhost:8633"}}},
+		// npm run dev: the Vite proxy keeps the browser's Host (changeOrigin
+		// false), so Origin and Host both name the dev server.
+		{name: "vite dev proxy", host: "localhost:5173", headers: http.Header{"Origin": {"http://localhost:5173"}, "Sec-Fetch-Site": {"same-origin"}}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -134,6 +146,39 @@ func TestDeviceRequestBodyChecks(t *testing.T) {
 					}
 				})
 			}
+		})
+	}
+}
+
+func TestDevicePatchBodyChecks(t *testing.T) {
+	h, _ := newTestServer(t, nil)
+	rec := do(t, h, http.MethodPost, "/api/v1/devices", fileDeviceBody, func(r *http.Request) {
+		r.Header.Set("Content-Type", "application/json")
+	})
+	wantStatus(t, rec, http.StatusCreated)
+
+	cases := []struct {
+		name        string
+		contentType string
+		body        string
+		wantStatus  int
+		wantCode    string
+	}{
+		{name: "plain text", contentType: "text/plain", body: `{"name":"x"}`, wantStatus: 415, wantCode: "unsupported_media_type"},
+		{name: "oversized", contentType: "application/json", body: fmt.Sprintf(`{"name":"%s"}`, strings.Repeat("x", 1<<20)), wantStatus: 413, wantCode: "payload_too_large"},
+		{name: "trailing data", contentType: "application/json", body: `{"name":"x"} {"name":"y"}`, wantStatus: 400, wantCode: "bad_request"},
+		{name: "valid", contentType: "application/json", body: `{"name":"renamed"}`, wantStatus: 200},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := do(t, h, http.MethodPatch, "/api/v1/devices/gw1", tc.body, func(r *http.Request) {
+				r.Header.Set("Content-Type", tc.contentType)
+			})
+			if tc.wantCode == "" {
+				wantStatus(t, rec, tc.wantStatus)
+				return
+			}
+			wantErrorCode(t, rec, tc.wantStatus, tc.wantCode)
 		})
 	}
 }

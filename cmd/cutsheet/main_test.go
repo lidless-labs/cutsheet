@@ -33,8 +33,8 @@ func TestHTTPServerLimits(t *testing.T) {
 	if srv.ReadTimeout != 30*time.Second {
 		t.Errorf("ReadTimeout = %s, want 30s", srv.ReadTimeout)
 	}
-	if srv.WriteTimeout != 120*time.Second {
-		t.Errorf("WriteTimeout = %s, want 120s", srv.WriteTimeout)
+	if srv.WriteTimeout != 180*time.Second {
+		t.Errorf("WriteTimeout = %s, want 180s", srv.WriteTimeout)
 	}
 	if srv.IdleTimeout != 120*time.Second {
 		t.Errorf("IdleTimeout = %s, want 120s", srv.IdleTimeout)

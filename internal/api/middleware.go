@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/url"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -130,15 +131,14 @@ func (s *Server) firstRunDenial(r *http.Request) string {
 	if !remoteIsLoopback(r.RemoteAddr) {
 		return "no API tokens exist; only localhost may connect until one is created (cutsheet token create)"
 	}
-	host, _, err := net.SplitHostPort(r.Host)
-	if err != nil {
-		host = r.Host
-		if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
-			host = host[1 : len(host)-1]
-		}
-	}
-	if !strings.EqualFold(host, "localhost") && !net.ParseIP(host).IsLoopback() {
+	if !localHostHeader(r.Host) {
 		return "first-run access requires a localhost Host; create an API token with cutsheet token create"
+	}
+	// Fetch metadata is sent by current browsers on every request. A
+	// cross-site value means another site's page made this request, whatever
+	// its Origin header says (or lacks).
+	if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+		return "first-run access refuses cross-site browser requests; create an API token with cutsheet token create"
 	}
 	if origins, present := r.Header["Origin"]; present {
 		if len(origins) != 1 || !s.firstRunOriginAllowed(origins[0], r.Host) {
@@ -146,6 +146,24 @@ func (s *Server) firstRunDenial(r *http.Request) string {
 		}
 	}
 	return ""
+}
+
+// localHostHeader reports whether a Host header names this machine:
+// "localhost" or a loopback IP literal, with an optional numeric port.
+func localHostHeader(hostport string) bool {
+	host, port, err := net.SplitHostPort(hostport)
+	if err != nil {
+		host, port = hostport, ""
+		if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+			host = host[1 : len(host)-1]
+		}
+	}
+	if port != "" {
+		if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+			return false
+		}
+	}
+	return strings.EqualFold(host, "localhost") || net.ParseIP(host).IsLoopback()
 }
 
 func (s *Server) firstRunOriginAllowed(origin, host string) bool {

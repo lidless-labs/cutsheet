@@ -781,11 +781,25 @@ Running log of decisions, deviations, and tradeoffs not captured in the spec
   `X-Real-IP`, `Forwarded`), and an `Origin`, when present, that matches the
   request Host or the configured `--cors-origin`. Token-authenticated
   requests skip these checks.
-- Known limit: a same-host proxy that rewrites Host to `localhost` and adds
-  no forwarding headers is indistinguishable from a local client.
+- This supersedes the 2026-06-09 description of first-run mode as "loopback
+  passes unauthenticated". Both `/healthz` and `/api/v1/healthz` stay open in
+  every mode, so a rebound page can still learn that Cutsheet runs and its
+  version.
+- The Host must be `localhost` or a loopback IP literal with an optional
+  numeric port. `localhost.`, `127.1` and `0x7f.0.0.1` are refused. Requests
+  with `Sec-Fetch-Site: cross-site` are refused, which covers a cross-site
+  request whose browser omits `Origin`.
+- The Vite dev proxy (`web/vite.config.ts`) keeps `changeOrigin: false` so the
+  proxied Host matches the browser's Origin and `npm run dev` works in
+  first-run mode.
+- Known limit: a same-host proxy that rewrites Host to `localhost` or a
+  loopback address and adds no forwarding headers is indistinguishable from
+  a local client. nginx with a bare `proxy_pass http://127.0.0.1:8633;` does
+  this.
   `SECURITY.md` tells operators to create a token before using any proxy.
 - Device create and update bodies must be `application/json`, at most 1 MiB,
   and exactly one JSON value. The whole body is read before decoding, so the
   size cap also covers trailing bytes and bodies without a Content-Length.
-- HTTP server timeouts: `WriteTimeout` is 120s because snapshot-now runs a
-  collector fetch capped at 60s plus analysis inside the request.
+- HTTP server timeouts: `WriteTimeout` is 180s because snapshot-now runs a
+  collector fetch capped at 60s, analysis, and notifications inside the
+  request. Each notifier can take about 22s with its single retry.

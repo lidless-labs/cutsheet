@@ -254,9 +254,11 @@ func newHTTPServer(handler http.Handler) *http.Server {
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      120 * time.Second, // Snapshot collection and analysis can exceed one minute.
-		IdleTimeout:       120 * time.Second,
-		MaxHeaderBytes:    64 << 10,
+		// Snapshot-now runs inside the request: a fetch capped at 60s, analysis,
+		// and notifications (each notifier can take ~22s with its retry).
+		WriteTimeout:   180 * time.Second,
+		IdleTimeout:    120 * time.Second,
+		MaxHeaderBytes: 64 << 10,
 	}
 }
 

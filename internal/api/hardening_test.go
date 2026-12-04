@@ -94,6 +94,8 @@ func TestDeviceRequestBodyChecks(t *testing.T) {
 		{name: "JSON with charset", contentType: "application/json; charset=utf-8", body: fileDeviceBody, wantStatus: 201},
 		{name: "exact limit", contentType: "application/json", body: fileDeviceBody + strings.Repeat(" ", limit-len(fileDeviceBody)), wantStatus: 201},
 		{name: "oversized JSON", contentType: "application/json", body: fmt.Sprintf(`{"id":"gw1","name":"%s"}`, strings.Repeat("x", limit)), wantStatus: 413, wantCode: "payload_too_large"},
+		{name: "trailing JSON value", contentType: "application/json", body: fileDeviceBody + `{"id":"gw2"}`, wantStatus: 400, wantCode: "bad_request"},
+		{name: "trailing garbage", contentType: "application/json", body: fileDeviceBody + " trailing", wantStatus: 400, wantCode: "bad_request"},
 		{name: "oversized trailing whitespace without content length", contentType: "application/json", body: fileDeviceBody + strings.Repeat(" ", limit), unknownLength: true, wantStatus: 413, wantCode: "payload_too_large"},
 	}
 	for _, authenticated := range []bool{false, true} {

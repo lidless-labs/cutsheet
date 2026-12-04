@@ -769,3 +769,23 @@ Running log of decisions, deviations, and tradeoffs not captured in the spec
   `Content-Security-Policy: sandbox allow-scripts; default-src 'none'; ...`.
   Without it, opening the report URL directly would run report script in the
   app's origin.
+
+## 2026-12-04 - First-run API access limits (#45)
+
+- First-run mode (zero API tokens) used to trust any loopback connection.
+  That allowed DNS rebinding (a hostile page re-resolving its own name to
+  127.0.0.1), blind cross-site `text/plain` POSTs, and silent exposure behind
+  a same-host reverse proxy.
+- In first-run mode the API now also requires a `localhost` or loopback-IP
+  Host, no forwarding headers (`X-Forwarded-For`, `X-Forwarded-Host`,
+  `X-Real-IP`, `Forwarded`), and an `Origin`, when present, that matches the
+  request Host or the configured `--cors-origin`. Token-authenticated
+  requests skip these checks.
+- Known limit: a same-host proxy that rewrites Host to `localhost` and adds
+  no forwarding headers is indistinguishable from a local client.
+  `SECURITY.md` tells operators to create a token before using any proxy.
+- Device create and update bodies must be `application/json`, at most 1 MiB,
+  and exactly one JSON value. The whole body is read before decoding, so the
+  size cap also covers trailing bytes and bodies without a Content-Length.
+- HTTP server timeouts: `WriteTimeout` is 120s because snapshot-now runs a
+  collector fetch capped at 60s plus analysis inside the request.

@@ -122,8 +122,7 @@ type deviceCreateRequest struct {
 
 func (s *Server) handleDeviceCreate(w http.ResponseWriter, r *http.Request) {
 	var req deviceCreateRequest
-	if err := decodeBody(r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON body: "+err.Error())
+	if !decodeBody(w, r, &req) {
 		return
 	}
 
@@ -200,8 +199,7 @@ func (s *Server) handleDevicePatch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req devicePatchRequest
-	if err := decodeBody(r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON body: "+err.Error())
+	if !decodeBody(w, r, &req) {
 		return
 	}
 

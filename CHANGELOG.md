@@ -57,6 +57,11 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - BGP/OSPF neighbors as first-class `touched_routing_peers` facts with
   add/remove/remote-AS change findings (analysis schema v1.2).
 
+### Security
+
+- Restrict tokenless first-run API access to direct loopback requests with a local Host and an allowed Origin.
+- Require `application/json` for device create and update bodies, cap those bodies at 1 MiB, and set HTTP server timeouts and a header size limit.
+
 ### Documentation
 
 - README rewritten to the adoption standard: differentiator on the first

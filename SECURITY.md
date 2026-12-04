@@ -25,11 +25,13 @@ You should get an acknowledgment within 72 hours. If you do not, please follow u
 - Encryption-at-rest weaknesses: predictable keys, key material leaking into the database or logs, or the secret key file landing with permissions broader than owner-only.
 - Server-side request forgery or injection through device config, collector config, or webhook URLs.
 
+
+First-run API access without a token requires a loopback connection and a Host with `localhost` or a loopback IP address. Requests carrying `X-Forwarded-For`, `X-Forwarded-Host`, `X-Real-IP`, or `Forwarded` require a token. If a request includes an `Origin`, its host and port must match the request Host, or its value must exactly match the configured CORS origin. An Origin of `null` is rejected. Create a token with `cutsheet token create` before serving clients through a reverse proxy, and configure the proxy to send forwarding headers. After the first token is created, all protected API endpoints require bearer authentication. `/healthz` and `/api/v1/healthz` remain open.
+
 ## Out of scope
 
 - Issues that require an attacker to already have read or write access to the host, the data directory, or the `CUTSHEET_SECRET_KEY`.
 - Findings from the deterministic analyzer being incomplete or wrong on a given vendor config. That is a parser-accuracy bug; file a normal issue with a redacted fixture pair.
-- Exposing the server on a public interface without a token and without a reverse proxy. The server binds `127.0.0.1` by default for a reason; running it open is an operator choice, not a Cutsheet vulnerability.
 - Denial of service from pointing a collector at a device that returns enormous or malicious config (still useful to report, but triaged as a robustness bug).
 - Vulnerabilities in upstream dependencies without a demonstrated impact on Cutsheet. CI runs `govulncheck`; if it flags something exploitable here, that is in scope.
 

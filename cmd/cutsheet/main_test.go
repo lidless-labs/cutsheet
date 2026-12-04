@@ -25,6 +25,25 @@ import (
 	"github.com/lidless-labs/cutsheet/internal/store"
 )
 
+func TestHTTPServerLimits(t *testing.T) {
+	srv := newHTTPServer(nil)
+	if srv.ReadHeaderTimeout != 10*time.Second {
+		t.Errorf("ReadHeaderTimeout = %s, want 10s", srv.ReadHeaderTimeout)
+	}
+	if srv.ReadTimeout != 30*time.Second {
+		t.Errorf("ReadTimeout = %s, want 30s", srv.ReadTimeout)
+	}
+	if srv.WriteTimeout != 120*time.Second {
+		t.Errorf("WriteTimeout = %s, want 120s", srv.WriteTimeout)
+	}
+	if srv.IdleTimeout != 120*time.Second {
+		t.Errorf("IdleTimeout = %s, want 120s", srv.IdleTimeout)
+	}
+	if srv.MaxHeaderBytes != 64<<10 {
+		t.Errorf("MaxHeaderBytes = %d, want 65536", srv.MaxHeaderBytes)
+	}
+}
+
 func TestParseDeviceAdd(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -515,6 +534,7 @@ func TestSnapshotNowEndToEnd(t *testing.T) {
 	post := func(target string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest("POST", target, nil)
 		req.RemoteAddr = "127.0.0.1:50000"
+		req.Host = "localhost:8633"
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 		return rec
@@ -522,6 +542,7 @@ func TestSnapshotNowEndToEnd(t *testing.T) {
 	get := func(target string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest("GET", target, nil)
 		req.RemoteAddr = "127.0.0.1:50000"
+		req.Host = "localhost:8633"
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 		return rec
@@ -797,6 +818,7 @@ func TestSnapshotNowRetriesAfterHandleChangeFailure(t *testing.T) {
 	post := func() *httptest.ResponseRecorder {
 		req := httptest.NewRequest("POST", "/api/v1/devices/gw1/snapshot", nil)
 		req.RemoteAddr = "127.0.0.1:50000"
+		req.Host = "localhost:8633"
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 		return rec

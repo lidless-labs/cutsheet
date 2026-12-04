@@ -43,7 +43,8 @@ func discardLogger() *slog.Logger {
 }
 
 // do issues a request against the handler. The remote address defaults to
-// loopback so the zero-token first-run mode applies; override via opts.
+// loopback with a localhost Host so first-run mode applies. Bodies default
+// to JSON. Override these defaults via opts.
 func do(t *testing.T, h http.Handler, method, target, body string, opts ...func(*http.Request)) *httptest.ResponseRecorder {
 	t.Helper()
 	var reader io.Reader
@@ -52,6 +53,10 @@ func do(t *testing.T, h http.Handler, method, target, body string, opts ...func(
 	}
 	req := httptest.NewRequest(method, target, reader)
 	req.RemoteAddr = "127.0.0.1:54321"
+	req.Host = "localhost:8633"
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	for _, opt := range opts {
 		opt(req)
 	}

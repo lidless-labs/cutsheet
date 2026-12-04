@@ -3,7 +3,9 @@ package api
 import (
 	"net"
 	"net/http"
+	"net/url"
 	"runtime/debug"
+	"strings"
 	"time"
 )
 
@@ -74,12 +76,9 @@ func (s *Server) cors(next http.Handler) http.Handler {
 	})
 }
 
-// auth enforces bearer-token authentication on everything except /healthz.
-//
-// First-run mode: while zero tokens exist, unauthenticated requests are
-// allowed from loopback addresses only, so `cutsheet serve` is immediately
-// usable on the box it runs on. Creating the first token (cutsheet token
-// create) closes that door for every route at the next request.
+// auth enforces bearer-token authentication on protected routes. While zero
+// tokens exist, firstRunDenial checks whether a request qualifies for local
+// access without a token.
 func (s *Server) auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/healthz" || r.URL.Path == "/api/v1/healthz" {
@@ -94,12 +93,11 @@ func (s *Server) auth(next http.Handler) http.Handler {
 			return
 		}
 		if n == 0 {
-			if remoteIsLoopback(r.RemoteAddr) {
-				next.ServeHTTP(w, r)
+			if reason := s.firstRunDenial(r); reason != "" {
+				writeError(w, http.StatusUnauthorized, "unauthorized", reason)
 				return
 			}
-			writeError(w, http.StatusUnauthorized, "unauthorized",
-				"no API tokens exist; only localhost may connect until one is created (cutsheet token create)")
+			next.ServeHTTP(w, r)
 			return
 		}
 
@@ -120,6 +118,47 @@ func (s *Server) auth(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// firstRunDenial returns the reason a tokenless request must be rejected.
+func (s *Server) firstRunDenial(r *http.Request) string {
+	for _, name := range []string{"X-Forwarded-For", "X-Forwarded-Host", "X-Real-Ip", "Forwarded"} {
+		if _, present := r.Header[name]; present {
+			return "proxied access requires an API token (cutsheet token create)"
+		}
+	}
+	if !remoteIsLoopback(r.RemoteAddr) {
+		return "no API tokens exist; only localhost may connect until one is created (cutsheet token create)"
+	}
+	host, _, err := net.SplitHostPort(r.Host)
+	if err != nil {
+		host = r.Host
+		if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+			host = host[1 : len(host)-1]
+		}
+	}
+	if !strings.EqualFold(host, "localhost") && !net.ParseIP(host).IsLoopback() {
+		return "first-run access requires a localhost Host; create an API token with cutsheet token create"
+	}
+	if origins, present := r.Header["Origin"]; present {
+		if len(origins) != 1 || !s.firstRunOriginAllowed(origins[0], r.Host) {
+			return "first-run access requires a matching or configured Origin; create an API token with cutsheet token create"
+		}
+	}
+	return ""
+}
+
+func (s *Server) firstRunOriginAllowed(origin, host string) bool {
+	if origin == "" || origin == "null" {
+		return false
+	}
+	if origin == s.cfg.CORSOrigin {
+		return true
+	}
+	u, err := url.Parse(origin)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") &&
+		u.User == nil && u.Path == "" && u.RawQuery == "" && !u.ForceQuery &&
+		u.Fragment == "" && strings.EqualFold(u.Host, host)
 }
 
 // remoteIsLoopback reports whether addr (an http.Request.RemoteAddr,

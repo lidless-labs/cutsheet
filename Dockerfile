@@ -1,6 +1,6 @@
 # Stage 1: build the web UI from source so the image never depends on a
 # stale committed web/dist.
-FROM node:22-alpine AS web
+FROM node:25-alpine AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci

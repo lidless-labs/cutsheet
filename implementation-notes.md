@@ -727,3 +727,22 @@ Running log of decisions, deviations, and tradeoffs not captured in the spec
   remediates reachable SSH collector findings GO-2026-6354 and GO-2026-6355.
 - Kept the module update narrow. Only the direct x/crypto requirement changed.
   The existing indirect module selection remained intact.
+
+## 2026-12-04 - Go 1.26.11 and CI hardening (#44)
+
+- Go 1.26.8 left 12 reachable standard-library vulnerabilities in
+  `net/http`, `crypto/tls`, `crypto/x509` and `net/textproto`. Local, CI and
+  Docker builds now pin Go 1.26.11. `golang.org/x/net` moved to v0.63.0, and
+  `go mod tidy` moved `x/crypto` to v0.59.0 and `x/sys` to v0.50.0. This
+  supersedes the 1.26.8 pin in the 2026-09-07 entry.
+- CI ran only on pushes with `paths-ignore`, so `govulncheck` went months
+  without running. A weekly schedule and `workflow_dispatch` now run every
+  job. `govulncheck` is pinned to v1.10.0 instead of `@latest`, and the three
+  actions are pinned to commit SHAs, so Dependabot proposes each change as a
+  reviewable PR.
+- `go test -race` runs in CI and in `scripts/verify`, so the local gate still
+  predicts CI. The race detector needs cgo and a C compiler.
+- The compose service runs with a read-only root, all capabilities dropped,
+  `no-new-privileges`, and a tmpfs on `/tmp`. Everything the server writes is
+  under `/data` (SQLite and its WAL files, the snapshot repo, reports,
+  `secret.key`) or `/tmp` (the analysis scratch directory, SQLite temp files).

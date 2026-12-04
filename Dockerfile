@@ -11,7 +11,7 @@ RUN npm run build
 # (see .dockerignore), so the version arrives as a build arg: `make
 # docker-build` passes `git describe --tags --always`, and the compose file
 # forwards $VERSION from the host environment when set.
-FROM golang:1.26.8-alpine AS build
+FROM golang:1.26.11-alpine AS build
 ARG VERSION=dev
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -26,7 +26,7 @@ RUN CGO_ENABLED=0 go build -trimpath \
 # healthcheck needs an in-container HTTP probe (busybox wget) and first-run
 # token bootstrap is friendlier with a shell available for `docker compose
 # exec`. The binary itself is static; the base adds ~8 MB.
-FROM alpine:3.21
+FROM alpine:3.25
 RUN addgroup -S cutsheet && adduser -S -G cutsheet cutsheet \
     && mkdir /data && chown cutsheet:cutsheet /data
 COPY --from=build /out/cutsheet /usr/local/bin/cutsheet

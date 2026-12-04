@@ -6,6 +6,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- Updated the Go toolchain to 1.26.11 and its dependencies, scheduled vulnerability checks, ran tests under the race detector, and hardened the container runtime.
+
 ### Added
 
 - Syslog-triggered snapshots attribute config changes to device usernames when

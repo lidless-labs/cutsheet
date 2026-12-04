@@ -157,16 +157,17 @@ func (s *Server) handleChangeGet(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, toChangeDetailJSON(c))
 }
 
+// reportHTMLCSP is the policy for report.html served as a document. It must
+// keep allowing inline script and style: pkg/configdiff renders the report's
+// filter script and stylesheet inline. The report loads no images or other
+// resources, so everything else stays 'none'.
+const reportHTMLCSP = "sandbox allow-scripts; default-src 'none'; " +
+	"script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'none'; " +
+	"base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+
 // reportNamePattern is the allowlist for servable report files: a clean
 // basename (letters, digits, . _ -, no leading dot) ending in .md, .html, or
 // .json. Everything else, including any path syntax, is rejected.
-// reportHTMLCSP is the policy for report.html served as a document. It must
-// keep allowing inline script and style: pkg/configdiff renders the report's
-// filter script and stylesheet inline.
-const reportHTMLCSP = "sandbox allow-scripts; default-src 'none'; " +
-	"script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; " +
-	"base-uri 'none'; form-action 'none'"
-
 var reportNamePattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*\.(md|html|json)$`)
 
 // validReportName reports whether name is a safe, allowlisted report file

@@ -107,19 +107,24 @@ func TestEmbeddedReportIframeIsSandboxed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("find embedded JavaScript assets: %v", err)
 	}
+	// Scan every chunk: a lazily loaded chunk must not grant same-origin
+	// either, even when the main bundle already carries the sandbox.
+	sandboxed := false
 	for _, path := range assets {
 		data, err := fs.ReadFile(web.Dist, path)
 		if err != nil {
 			t.Fatalf("read %s: %v", path, err)
 		}
 		if strings.Contains(string(data), "allow-same-origin") {
-			t.Fatalf("%s grants allow-same-origin; the report frame must stay opaque", path)
+			t.Errorf("%s grants allow-same-origin; the report frame must stay opaque", path)
 		}
 		if strings.Contains(string(data), `sandbox:"allow-scripts"`) {
-			return
+			sandboxed = true
 		}
 	}
-	t.Fatal(`embedded JavaScript lacks sandbox:"allow-scripts"`)
+	if !sandboxed {
+		t.Fatal(`embedded JavaScript lacks sandbox:"allow-scripts"`)
+	}
 }
 
 func TestHandlerServesStaticAssetWithContentType(t *testing.T) {

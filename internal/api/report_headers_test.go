@@ -26,6 +26,7 @@ func TestReportHTMLIsSandboxedWhenOpenedDirectly(t *testing.T) {
 		"style-src 'unsafe-inline'",
 		"form-action 'none'",
 		"base-uri 'none'",
+		"frame-ancestors 'none'",
 	} {
 		if !strings.Contains(csp, directive) {
 			t.Errorf("report.html Content-Security-Policy = %q, missing %q", csp, directive)

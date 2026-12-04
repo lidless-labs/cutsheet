@@ -746,6 +746,7 @@ Running log of decisions, deviations, and tradeoffs not captured in the spec
   `no-new-privileges`, and a tmpfs on `/tmp`. Everything the server writes is
   under `/data` (SQLite and its WAL files, the snapshot repo, reports,
   `secret.key`) or `/tmp` (the analysis scratch directory, SQLite temp files).
+
 ## 2026-12-04 - Report preview sandbox and browser security headers (#43)
 
 - The change report preview is a `blob:` iframe created by the SPA. It now has

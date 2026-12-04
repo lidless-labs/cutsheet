@@ -8,7 +8,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
-- Updated the Go toolchain and dependencies, scheduled vulnerability checks, and hardened the container runtime.
+- Updated the Go toolchain to 1.26.11 and its dependencies, scheduled vulnerability checks, ran tests under the race detector, and hardened the container runtime.
 
 ### Added
 

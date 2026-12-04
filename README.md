@@ -17,7 +17,7 @@ cd cutsheet
 
 ### Go build
 
-`go.mod` requires Go 1.26.0 and specifies the Go 1.26.8 toolchain. The server embeds the checked-in web assets, so building the binaries takes Go and Make. [Go module](go.mod) · [Build targets](Makefile)
+`go.mod` requires Go 1.26.0 and specifies the Go 1.26.11 toolchain. The server embeds the checked-in web assets, so building the binaries takes Go and Make. [Go module](go.mod) · [Build targets](Makefile)
 
 ```sh
 make build
@@ -106,7 +106,7 @@ The native server binds to loopback by default. Protected API routes accept toke
 
 ## Development
 
-Run the repository verifier with Go 1.26.8 and Node 22. It checks Go formatting, runs vet, builds and tests the Go packages, and runs the web unit tests. [CI workflow](.github/workflows/ci.yml)
+Run the repository verifier with Go 1.26.11 and Node 22. It checks Go formatting, runs vet, builds the Go packages, runs their tests under the race detector (which needs a C compiler), and runs the web unit tests. [CI workflow](.github/workflows/ci.yml)
 
 ```sh
 ./scripts/verify

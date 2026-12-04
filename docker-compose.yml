@@ -9,6 +9,10 @@ services:
     image: cutsheet:latest
     container_name: cutsheet
     restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: [/tmp]
     ports:
       # Bound to localhost by default. To expose on the LAN, change to
       # "8633:8633" and make sure you have created an API token first.

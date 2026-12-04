@@ -6,6 +6,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Security
+
+- Updated the Go toolchain and dependencies, scheduled vulnerability checks, and hardened the container runtime.
+
 ### Added
 
 - Syslog-triggered snapshots attribute config changes to device usernames when

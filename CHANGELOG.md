@@ -9,6 +9,9 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Security
 
 - Updated the Go toolchain to 1.26.11 and its dependencies, scheduled vulnerability checks, ran tests under the race detector, and hardened the container runtime.
+- Sandbox change report previews so their scripts cannot access the app's
+  local storage. Serve the web UI with browser security headers and update
+  frontend dependencies to resolve audit findings.
 
 ### Added
 

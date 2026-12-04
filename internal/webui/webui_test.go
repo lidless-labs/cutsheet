@@ -49,6 +49,70 @@ func TestHandlerMissingAssetIs404(t *testing.T) {
 	}
 }
 
+func TestHandlerSecurityHeaders(t *testing.T) {
+	assets, err := fs.Glob(web.Dist, "dist/assets/*.js")
+	if err != nil || len(assets) == 0 {
+		t.Fatalf("find embedded JavaScript assets: %v (found %d)", err, len(assets))
+	}
+	cases := []struct {
+		method string
+		path   string
+		status int
+	}{
+		{http.MethodGet, "/", http.StatusOK},
+		{http.MethodGet, "/changes/1", http.StatusOK},
+		{http.MethodGet, strings.TrimPrefix(assets[0], "dist"), http.StatusOK},
+		{http.MethodGet, "/assets/nope.js", http.StatusNotFound},
+		{http.MethodPost, "/", http.StatusMethodNotAllowed},
+	}
+	headers := map[string]string{
+		"X-Content-Type-Options":     "nosniff",
+		"X-Frame-Options":            "DENY",
+		"Referrer-Policy":            "no-referrer",
+		"Cross-Origin-Opener-Policy": "same-origin",
+	}
+	handler := Handler()
+	for _, tc := range cases {
+		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, nil))
+			res := rec.Result()
+			defer res.Body.Close()
+			if res.StatusCode != tc.status {
+				t.Fatalf("status = %d, want %d", res.StatusCode, tc.status)
+			}
+			for name, want := range headers {
+				if got := res.Header.Get(name); got != want {
+					t.Errorf("%s = %q, want %q", name, got, want)
+				}
+			}
+			csp := res.Header.Get("Content-Security-Policy")
+			for _, directive := range []string{"frame-ancestors 'none'", "connect-src 'self'", "object-src 'none'"} {
+				if !strings.Contains(csp, directive) {
+					t.Errorf("Content-Security-Policy = %q, missing %q", csp, directive)
+				}
+			}
+		})
+	}
+}
+
+func TestEmbeddedReportIframeIsSandboxed(t *testing.T) {
+	assets, err := fs.Glob(web.Dist, "dist/assets/*.js")
+	if err != nil {
+		t.Fatalf("find embedded JavaScript assets: %v", err)
+	}
+	for _, path := range assets {
+		data, err := fs.ReadFile(web.Dist, path)
+		if err != nil {
+			t.Fatalf("read %s: %v", path, err)
+		}
+		if strings.Contains(string(data), `sandbox:"allow-scripts"`) {
+			return
+		}
+	}
+	t.Fatal(`embedded JavaScript lacks sandbox:"allow-scripts"`)
+}
+
 func TestHandlerServesStaticAssetWithContentType(t *testing.T) {
 	// Find a real built asset inside the embedded dist so the test does not
 	// depend on hashed file names.
@@ -113,6 +177,9 @@ func TestRootDoesNotShadowAPI(t *testing.T) {
 		}
 		if !strings.Contains(rec.Body.String(), `"api":true`) {
 			t.Errorf("GET %s was not handled by the API handler", path)
+		}
+		if csp := rec.Header().Get("Content-Security-Policy"); csp != "" {
+			t.Errorf("GET %s received the SPA Content-Security-Policy: %q", path, csp)
 		}
 	}
 }

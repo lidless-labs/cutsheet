@@ -87,7 +87,13 @@ func TestHandlerSecurityHeaders(t *testing.T) {
 				}
 			}
 			csp := res.Header.Get("Content-Security-Policy")
-			for _, directive := range []string{"frame-ancestors 'none'", "connect-src 'self'", "object-src 'none'"} {
+			// script-src 'unsafe-inline' and frame-src blob: are load-bearing:
+			// the blob report preview inherits this policy and runs an inline
+			// script. Dropping either breaks the preview with no other signal.
+			for _, directive := range []string{
+				"frame-ancestors 'none'", "connect-src 'self'", "object-src 'none'",
+				"script-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline'", "frame-src blob:",
+			} {
 				if !strings.Contains(csp, directive) {
 					t.Errorf("Content-Security-Policy = %q, missing %q", csp, directive)
 				}
@@ -105,6 +111,9 @@ func TestEmbeddedReportIframeIsSandboxed(t *testing.T) {
 		data, err := fs.ReadFile(web.Dist, path)
 		if err != nil {
 			t.Fatalf("read %s: %v", path, err)
+		}
+		if strings.Contains(string(data), "allow-same-origin") {
+			t.Fatalf("%s grants allow-same-origin; the report frame must stay opaque", path)
 		}
 		if strings.Contains(string(data), `sandbox:"allow-scripts"`) {
 			return

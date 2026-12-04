@@ -68,8 +68,12 @@ func Handler() http.Handler {
 }
 
 func withSecurityHeaders(next http.Handler) http.Handler {
-	// Blob reports inherit the SPA's CSP and need their inline script and
-	// styles. The iframe sandbox gives each report an opaque origin.
+	// The report preview is a blob: document, and blob documents inherit the
+	// CSP of the page that created them. The report's filter script and
+	// stylesheet are rendered inline by pkg/configdiff (html_report.go), so
+	// script-src and style-src keep 'unsafe-inline' and frame-src keeps
+	// blob:. Removing either silently turns the preview inert. The iframe
+	// sandbox (web/src/pages/ChangeDetail.tsx) is what isolates the report.
 	const csp = "default-src 'self'; script-src 'self' 'unsafe-inline'; " +
 		"style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
 		"connect-src 'self'; frame-src blob:; object-src 'none'; " +

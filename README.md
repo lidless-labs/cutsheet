@@ -119,8 +119,8 @@ The native server binds to loopback by default. While zero tokens exist, protect
 Cutsheet serves plain HTTP. If you set `--listen` to a non-loopback address,
 clients that connect directly send bearer tokens in cleartext. Run Cutsheet
 behind a TLS-terminating reverse proxy, and keep the backend listener on
-loopback when the proxy runs on the same host. Have the proxy forward
-`X-Forwarded-Proto`. Before making the proxy reachable, create a token with
+loopback when the proxy runs on the same host. Before making the proxy
+reachable, create a token with
 `cutsheet token create --data-dir ./data --name web-ui` using the server's data
 directory. First-run mode refuses requests with proxy headers.
 

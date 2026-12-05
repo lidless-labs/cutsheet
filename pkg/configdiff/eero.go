@@ -1,6 +1,8 @@
 package configdiff
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"math"
 	"sort"
@@ -179,6 +181,8 @@ func eeroLeafLines(prefix string, e map[string]any) []string {
 }
 
 func eeroFlatten(prefix string, v any, out *[]string) {
+	// Keep " = " reserved for the boundary between the path and the value.
+	prefix = strings.ReplaceAll(prefix, " = ", ` \u003d `)
 	switch t := v.(type) {
 	case map[string]any:
 		keys := make([]string, 0, len(t))
@@ -256,7 +260,8 @@ func eeroResourceKey(e map[string]any, fallback string) string {
 			return strings.ToLower(value)
 		}
 	}
-	return fallback + "-" + credentialTokenFor(eeroJSONValue(e))
+	sum := sha256.Sum256([]byte(eeroJSONValue(e)))
+	return fallback + "-" + hex.EncodeToString(sum[:6])
 }
 
 func eeroJSONValue(e any) string {

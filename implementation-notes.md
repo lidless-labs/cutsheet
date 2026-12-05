@@ -500,9 +500,9 @@ Running log of decisions, deviations, and tradeoffs not captured in the spec
   profiles/reservations remain block changes only. Unsupported requested rule
   families - default route, VLAN, switching, VPN, AAA, and full ACL policy -
   are not represented in the eero snapshot.
-- Parser evidence redacts fields ending in `.password` with a stable SHA-256
-  fingerprint prefix, so password changes are visible in diffs without raw
-  WiFi secrets appearing in reports.
+- The parser originally redacted evidence fields ending in `.password`.
+  The 2026-12-05 output-boundary credential redaction entry below supersedes
+  that behavior.
 
 ## 2026-07-09 - eero risk rules
 
@@ -857,3 +857,15 @@ Running log of decisions, deviations, and tradeoffs not captured in the spec
 - `Fetch` opens files through `os.OpenRoot` with `O_NONBLOCK` and checks the
   opened file is a regular file, so a symlink or FIFO swapped in after the path
   check fails closed instead of blocking the poll.
+
+## 2026-12-05 - Output-boundary credential redaction (#59)
+
+- After parsing, analysis, and policy evaluation, redaction processes every
+  string in `Analysis` and the policy results.
+- Credential fingerprints use a prefix of an unkeyed SHA-256 hash. Someone
+  can match guessable credentials such as the SNMP community `public` by
+  hashing candidates.
+- Snapshots stay raw. Existing reports and database rows keep their original
+  contents.
+- Junos brace-format masking of `community NAME {` can also mask the names
+  of non-SNMP community blocks.

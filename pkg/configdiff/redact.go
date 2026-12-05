@@ -27,17 +27,20 @@ type cliCredentialSyntax struct {
 
 var cliCredentialPatterns = []cliCredentialSyntax{
 	{regexp.MustCompile(`(?i)^(?:no\s+)?(?:enable\s+(?:secret|password)(?:\s+level\s+\d+)?|username\s+` + credentialWord + `(?:\s+privilege\s+\d+)?\s+(?:secret|password)|password|key-string|key|neighbor\s+\S+\s+password|(?:tacacs-server|radius-server)\s+.*?\bkey|crypto\s+isakmp\s+key)\s+`), []string{"0", "5", "6", "7", "8", "9"}},
-	{regexp.MustCompile(`(?i)^(?:no\s+)?(?:ntp\s+authentication-key\s+\d+\s+md5|ip\s+ospf\s+(?:message-digest-key\s+\d+\s+md5|authentication-key)|standby\s+\d+\s+authentication\s+md5\s+key-string|wpa-psk\s+ascii|ppp\s+chap\s+password)\s+`), []string{"0", "6", "7"}},
+	{regexp.MustCompile(`(?i)^(?:no\s+)?enable\s+algorithm-type\s+\S+\s+secret\s+`), nil},
+	{regexp.MustCompile(`(?i)^(?:no\s+)?(?:client\s+\S+\s+)?server-key\s+`), []string{"0", "6", "7"}},
+	{regexp.MustCompile(`(?i)^(?:no\s+)?(?:ntp\s+authentication-key\s+\d+\s+md5|ip\s+ospf\s+(?:message-digest-key\s+\d+\s+md5|authentication-key)|standby\s+\d+\s+authentication\s+md5\s+key-string|wpa-psk\s+(?:ascii|hex)|ppp\s+chap\s+password)\s+`), []string{"0", "6", "7"}},
 	{regexp.MustCompile(`(?i)^(?:no\s+)?(?:vrrp\s+\d+\s+authentication\s+text|ip\s+nhrp\s+authentication|passwd)\s+`), nil},
 	{regexp.MustCompile(`(?i)^(?:no\s+)?pre-shared-key\s+address\s+\S+\s+key\s+`), []string{"0", "6", "7"}},
 	{regexp.MustCompile(`(?i)^(?:no\s+)?(?:(?:ikev[12]\s+(?:local|remote)-authentication|isakmp)\s+)?pre-shared-key\s+(?:(?:local|remote)\s+)?`), []string{"0", "6", "7", "ascii-text", "hexadecimal"}},
 	{regexp.MustCompile(`(?i)^(?:set|delete)\s+(?:password|passwd|ha-password|psksecret(?:-remote)?|auth-pwd|priv-pwd|private-key|secret|radius-secret|tacacs-secret|passphrase|sae-password|authentication-key|key-string)\s+`), []string{"enc"}},
 	{regexp.MustCompile(`(?i)^(?:set|delete)\s+system\s+ntp\s+authentication-key\s+\d+(?:\s+type\s+\S+)?(?:\s+value(?:\s+|$)|$)`), nil},
-	{regexp.MustCompile(`(?i)^(?:set|delete)\s+protocols\s+ospf\s+area\s+\S+\s+interface\s+\S+\s+authentication\s+md5\s+\d+\s+key\s+`), nil},
+	{regexp.MustCompile(`(?i)^(?:set|delete)\s+protocols\s+ospf\s+area\s+\S+\s+interface\s+\S+\s+authentication\s+(?:md5\s+\d+\s+key|simple-password)\s+`), nil},
+	{regexp.MustCompile(`(?i)^(?:set|delete)\s+snmp\s+v3\s+usm\s+local-engine\s+user\s+` + credentialWord + `\s+privacy-[\w-]+\s+privacy-key\s+`), nil},
 	{regexp.MustCompile(`(?i)^(?:set|delete)\s+(?:interfaces\s+ethernet\s+\S+\s+pppoe\s+\d+|vpn\s+l2tp\s+remote-access\s+authentication\s+local-users\s+username\s+` + credentialWord + `|service\s+dns\s+dynamic\s+interface\s+\S+\s+service\s+` + credentialWord + `)\s+password\s+`), nil},
 	{regexp.MustCompile(`(?i)^(?:set|delete)\s+.*?\s+pre-shared-key\s+`), []string{"ascii-text", "hexadecimal", "key"}},
 	{regexp.MustCompile(`(?i)^(?:(?:set|delete)\s+.*?\s+)?(?:encrypted-password|plaintext-password|plain-text-password|authentication-key|pre-shared-secret|preshared-key|passphrase|phash|bind-password|snmp-community-string|authpwd|privpwd)\s+`), nil},
-	{regexp.MustCompile(`(?i)^(?:(?:set|delete)\s+(?:(?:shared|vsys\s+\S+)\s+server-profile\s+|system\s+(?:radius-server|tacplus-server|accounting\s+destination\s+radius\s+server)\s+).+?\s+)?secret\s+`), nil},
+	{regexp.MustCompile(`(?i)^(?:(?:set|delete)\s+(?:(?:shared|vsys\s+\S+)\s+server-profile\s+|system\s+(?:radius-server|tacplus-server|accounting\s+destination\s+radius\s+server)\s+|access\s+radius-server\s+).+?\s+)?secret\s+`), nil},
 	{regexp.MustCompile(`(?i)^(?:set|delete)\s+protocols\s+(?:bgp|ospf|rip)\s+.*?\s+(?:password|md5-key)\s+`), nil},
 	{regexp.MustCompile(`(?i)^(?:set|delete)\s+interfaces\s+wireguard\s+\S+\s+private-key\s+`), nil},
 	{regexp.MustCompile(`(?i)^(?:set|delete)\s+system\s+login\s+radius-server\s+\S+\s+key\s+`), nil},
@@ -178,7 +181,7 @@ func redactAssignedCredentials(line string, pos int, pattern *regexp.Regexp, sen
 func isMikrotikCredential(name string) bool {
 	switch strings.ToLower(name) {
 	case "password", "secret", "wpa-pre-shared-key", "wpa2-pre-shared-key", "wpa3-pre-shared-key", "passphrase",
-		"private-key", "preshared-key", "authentication-password", "encryption-password", "tcp-md5-key", "ipsec-secret":
+		"private-key", "preshared-key", "authentication-password", "encryption-password", "privacy-password", "tcp-md5-key", "ipsec-secret":
 		return true
 	}
 	return false

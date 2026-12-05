@@ -99,20 +99,30 @@ func TestReportsRedactVendorCredentials(t *testing.T) {
 	tests := []struct {
 		vendor, config string
 	}{
-		{"cisco-ios", `ntp authentication-key 1 md5 VALUE 7
+		{"cisco-ios", `enable algorithm-type sha256 secret VALUE
+aaa server radius dynamic-author
+ client 192.0.2.9 server-key 7 VALUE
+ server-key VALUE
+ntp authentication-key 1 md5 VALUE 7
 interface GigabitEthernet0/1
  ip ospf message-digest-key 1 md5 VALUE
  ip ospf authentication-key VALUE
  standby 1 authentication md5 key-string VALUE
  vrrp 1 authentication text VALUE
  wpa-psk ascii 0 VALUE
+ wpa-psk hex 0 VALUE
  ppp chap password 0 VALUE
  ip nhrp authentication VALUE
 key chain KC1
 pre-shared-key address 192.0.2.8 key VALUE
 passwd VALUE encrypted`},
 		{"junos", `set system ntp authentication-key 1 type md5 value "VALUE"
+set access radius-server 198.51.100.5 secret "VALUE"
+set system tacplus-server 198.51.100.6 secret "VALUE"
 set protocols ospf area 0.0.0.0 interface ge-0/0/0.0 authentication md5 1 key "VALUE"
+set protocols ospf area 0.0.0.0 interface ge-0/0/0.0 authentication simple-password "VALUE"
+set snmp v3 usm local-engine user demo privacy-aes128 privacy-key "VALUE"
+set snmp v3 usm local-engine user demo authentication-sha authentication-key "VALUE"
 system {
  radius-server {
   192.0.2.3 secret "VALUE"; ## SECRET-DATA
@@ -141,7 +151,9 @@ add name=demo password=VALUE
 /ip ipsec identity
 add secret="VALUE" peer=demo
 /interface wireless
-set [ find default-name=wlan1 ] wpa2-pre-shared-key=VALUE`},
+set [ find default-name=wlan1 ] wpa2-pre-shared-key=VALUE
+/snmp community set 0 authentication-password=VALUE encryption-password=VALUE
+/snmp community set 1 privacy-password=VALUE`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.vendor, func(t *testing.T) {
@@ -232,6 +244,7 @@ func TestRedactCredentialLine(t *testing.T) {
 		name, prefix, value, suffix string
 	}{
 		{"IOS enable secret", "enable secret 9 ", fixture, ""},
+		{"IOS enable algorithm", "enable algorithm-type sha256 secret ", fixture, ""},
 		{"IOS enable password", "enable password ", fixture, ""},
 		{"IOS enable level", "enable secret level 5 8 ", fixture, ""},
 		{"IOS username secret", "username demo privilege 15 secret 5 ", fixture, ""},
@@ -249,12 +262,16 @@ func TestRedactCredentialLine(t *testing.T) {
 		{"IOS server plaintext key", "key 0 ", fixture, ""},
 		{"IOS key matches type", "key 7 ", "7", ""},
 		{"IOS bare server key", "key ", fixture, ""},
+		{"IOS dynamic-author client key", " client 192.0.2.9 server-key 7 ", fixture, ""},
+		{"IOS dynamic-author server key", " server-key ", fixture, ""},
 		{"IOS crypto PSK", "pre-shared-key local 0 ", fixture, ""},
 		{"IOS ISAKMP key", "crypto isakmp key 0 ", fixture, " address 192.0.2.1"},
 		{"ASA pre-shared key", "ikev2 remote-authentication pre-shared-key ", fixture, ""},
 		{"Junos encrypted password", `set system login user demo authentication encrypted-password "`, quoted, `";`},
 		{"Junos accounting secret", `set system accounting destination radius server 192.0.2.3 secret "`, "$9$example-secret", `"`},
 		{"Junos RADIUS secret", `set system radius-server 192.0.2.3 secret "`, "$9$example-secret", `"`},
+		{"Junos access RADIUS secret", `set access radius-server 198.51.100.5 secret "`, fixture, `"`},
+		{"Junos system TACACS+ secret", `set system tacplus-server 198.51.100.6 secret "`, fixture, `"`},
 		{"Junos BGP authentication", `set protocols bgp group peer authentication-key "`, fixture, `"`},
 		{"Junos IKE", `set security ike policy vpn pre-shared-key ascii-text "`, quoted, `"`},
 		{"Junos IKE hex", "set security ike policy vpn pre-shared-key hexadecimal ", fixture, ""},
@@ -293,12 +310,16 @@ func TestRedactCredentialLine(t *testing.T) {
 		{"IOS HSRP", "standby 1 authentication md5 key-string ", fixture, ""},
 		{"IOS VRRP", "vrrp 1 authentication text ", fixture, ""},
 		{"IOS WPA", "wpa-psk ascii 0 ", fixture, ""},
+		{"IOS WPA hex", "wpa-psk hex 0 ", fixture, ""},
 		{"IOS crypto keyring", "pre-shared-key address 192.0.2.8 key ", fixture, ""},
 		{"IOS PPP CHAP", "ppp chap password 0 ", fixture, ""},
 		{"IOS NHRP", "ip nhrp authentication ", fixture, ""},
 		{"ASA passwd", "passwd ", fixture, " encrypted"},
 		{"Junos NTP", `set system ntp authentication-key 1 type md5 value "`, fixture, `"`},
 		{"Junos OSPF MD5", `set protocols ospf area 0.0.0.0 interface ge-0/0/0.0 authentication md5 1 key "`, fixture, `"`},
+		{"Junos OSPF simple", `set protocols ospf area 0.0.0.0 interface ge-0/0/0.0 authentication simple-password "`, fixture, `"`},
+		{"Junos SNMPv3 privacy", `set snmp v3 usm local-engine user demo privacy-aes128 privacy-key "`, fixture, `"`},
+		{"Junos SNMPv3 auth", `set snmp v3 usm local-engine user demo authentication-sha authentication-key "`, fixture, `"`},
 		{"FortiOS ENC passphrase", "set passphrase ENC ", fixture, ""},
 		{"FortiOS ENC SAE", "set sae-password ENC ", fixture, ""},
 		{"FortiOS ENC auth key", "set authentication-key ENC ", fixture, ""},
@@ -313,6 +334,9 @@ func TestRedactCredentialLine(t *testing.T) {
 		{"MikroTik preshared key", "add preshared-key=", fixture, ""},
 		{"MikroTik auth password", "add authentication-password=", fixture, ""},
 		{"MikroTik encryption password", "add encryption-password=", fixture, ""},
+		{"MikroTik SNMP auth password", "/snmp community set 0 authentication-password=", fixture, ""},
+		{"MikroTik SNMP encryption password", "/snmp community set 0 encryption-password=", fixture, ""},
+		{"MikroTik SNMP privacy password", "/snmp community set 0 privacy-password=", fixture, ""},
 		{"MikroTik TCP MD5", "add tcp-md5-key=", fixture, ""},
 		{"MikroTik IPsec", "add ipsec-secret=", fixture, ""},
 		{"Junos brace RADIUS", `192.0.2.3 secret "`, fixture, `"; ## SECRET-DATA`},
@@ -394,4 +418,42 @@ func TestEeroPasswordIsRawDuringParsing(t *testing.T) {
 		}
 	}
 	t.Fatal("parser masked credential before analysis")
+}
+
+func TestEeroCredentialPathPreservesDelimiter(t *testing.T) {
+	const fixture = "example-eero-delimiter"
+	const config = `{"profiles":[{"name":"example = profile","nested = object":{"password":"` + fixture + `"}}]}`
+	analysis, err := AnalyzeContent("", config, "eero")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `profile[example \u003d profile].nested \u003d object.password = ` + testCredentialToken(fixture)
+	for _, change := range analysis.BlockChanges {
+		for _, line := range change.AfterLines {
+			if strings.Contains(line, fixture) {
+				t.Errorf("credential leaked through path delimiter: %q", line)
+			}
+			if line == want {
+				return
+			}
+		}
+	}
+	t.Errorf("missing masked line %q in %+v", want, analysis.BlockChanges)
+}
+
+func TestEeroNamelessObjectRollbackHasNoCredentialWarning(t *testing.T) {
+	analysis, err := AnalyzeContent(`{"profiles":[{"paused":true}]}`, "", "eero")
+	if err != nil {
+		t.Fatal(err)
+	}
+	snippets := analysis.Rollback.Snippets
+	if len(snippets) != 1 {
+		t.Fatalf("got %d rollback snippets, want 1", len(snippets))
+	}
+	snippet := snippets[0]
+	if strings.Contains(snippet.Note, "credential fingerprint") ||
+		strings.Contains(snippet.ChangeID, "<redacted:") ||
+		strings.Contains(strings.Join(snippet.ExactReapply, "\n"), "<redacted:") {
+		t.Errorf("nameless object looked like a credential: %+v", snippet)
+	}
 }

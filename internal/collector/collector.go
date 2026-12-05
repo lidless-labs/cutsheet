@@ -199,21 +199,35 @@ func SetFileCollectorRoot(path string) (string, error) {
 	return root, nil
 }
 
-// ValidateFileConfig checks the operator's file root before an API write.
-func ValidateFileConfig(configJSON []byte, root string) error {
+// NormalizeFileConfig checks a file device config against the operator's
+// file root before an API write and returns it with the path stored as the
+// resolved absolute path, so a later root change cannot retarget it.
+func NormalizeFileConfig(configJSON []byte, root string) (string, error) {
 	if root == "" {
-		return errors.New("file devices require --file-collector-root")
+		return "", errors.New("file devices require --file-collector-root")
 	}
 	c, err := newFileCollector(configJSON, nil)
 	if err != nil {
-		return err
+		return "", err
 	}
 	resolvedRoot, err := resolvedAbsPath(root)
 	if err != nil {
-		return fmt.Errorf("resolve file collector root: %w", err)
+		return "", fmt.Errorf("resolve file collector root: %w", err)
 	}
-	_, err = pathWithinRoot(resolvedRoot, c.(*fileCollector).path)
-	return err
+	rel, err := pathWithinRoot(resolvedRoot, c.(*fileCollector).path)
+	if err != nil {
+		return "", err
+	}
+	var cfg map[string]any
+	if err := json.Unmarshal(configJSON, &cfg); err != nil {
+		return "", err
+	}
+	cfg["path"] = filepath.Join(resolvedRoot, rel)
+	out, err := json.Marshal(cfg)
+	if err != nil {
+		return "", err
+	}
+	return string(out), nil
 }
 
 func resolvedAbsPath(path string) (string, error) {
@@ -224,24 +238,25 @@ func resolvedAbsPath(path string) (string, error) {
 	return filepath.Abs(resolved)
 }
 
+// errFilePath is the only error pathWithinRoot returns. One message for
+// every failure keeps API callers from probing which server paths exist.
+var errFilePath = errors.New("file collector path must name a readable regular file inside the configured root")
+
 func pathWithinRoot(root, path string) (string, error) {
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(root, path)
 	}
 	resolved, err := resolvedAbsPath(path)
 	if err != nil {
-		return "", fmt.Errorf("resolve file collector path: %w", err)
+		return "", errFilePath
 	}
 	rel, err := filepath.Rel(root, resolved)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", errors.New("file collector path is outside the configured root")
+		return "", errFilePath
 	}
 	info, err := os.Stat(resolved)
-	if err != nil {
-		return "", fmt.Errorf("stat file collector path: %w", err)
-	}
-	if !info.Mode().IsRegular() {
-		return "", errors.New("file collector path must be a regular file")
+	if err != nil || !info.Mode().IsRegular() {
+		return "", errFilePath
 	}
 	return rel, nil
 }
@@ -279,6 +294,11 @@ func (c *fileCollector) Fetch(ctx context.Context) ([]byte, error) {
 		file, err = dir.Open(rel)
 		if err != nil {
 			return nil, fmt.Errorf("open config file: %w", err)
+		}
+		// Re-check the opened file: it may have been swapped after the stat.
+		if info, err := file.Stat(); err != nil || !info.Mode().IsRegular() {
+			file.Close()
+			return nil, errFilePath
 		}
 	} else {
 		file, err = os.Open(c.path)

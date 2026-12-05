@@ -825,3 +825,24 @@ Running log of decisions, deviations, and tradeoffs not captured in the spec
 - Only one `SnapshotStore` may be open per directory. Packing deletes loose
   objects, and another open handle keeps a cached pack index that does not
   see the new pack. `serve` opens the store once.
+## 2026-12-05 - Device credential target and file collector root (#58)
+
+- A device PATCH may send `***` to keep a stored credential only when the
+  collector target is unchanged. `collector.SameTarget` compares the parsed
+  configs the collector will run with: SSH host, port, username, host key,
+  `insecure_ignore_host_key` and the effective command. UniFi and eero
+  compare every field except the credential, and file devices compare
+  `path`. A collector type change always
+  requires the credential again.
+- The SSH command counts as part of the target. Otherwise a leaked token could
+  keep the stored password and change which command runs on the device.
+- `--file-collector-root` gates file devices created or retargeted through the
+  API. The API stores the resolved absolute path, so a later root change or a
+  restart without the flag cannot point a stored relative path somewhere else.
+  Every path failure returns one generic error, so callers cannot probe which
+  server paths exist.
+- File devices seeded by the CLI or `cutsheet demo` keep working without a
+  root, and a metadata-only PATCH (rename, disable) on them is allowed.
+- `Fetch` opens files through `os.OpenRoot` and checks the opened file is a
+  regular file, so a symlink or FIFO swapped in after the path check fails
+  closed.

@@ -34,7 +34,7 @@ func Handler() http.Handler {
 	}
 	fileServer := http.FileServerFS(dist)
 
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return withSecurityHeaders(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
@@ -64,5 +64,28 @@ func Handler() http.Handler {
 		if r.Method == http.MethodGet {
 			_, _ = w.Write(index)
 		}
+	}))
+}
+
+func withSecurityHeaders(next http.Handler) http.Handler {
+	// The report preview is a blob: document, and blob documents inherit the
+	// CSP of the page that created them. The report's filter script and
+	// stylesheet are rendered inline by pkg/configdiff (html_report.go), so
+	// script-src and style-src keep 'unsafe-inline' and frame-src keeps
+	// blob:. Removing either silently turns the preview inert. The iframe
+	// sandbox (web/src/pages/ChangeDetail.tsx) is what isolates the report.
+	const csp = "default-src 'self'; script-src 'self' 'unsafe-inline'; " +
+		"style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
+		"connect-src 'self'; frame-src blob:; object-src 'none'; " +
+		"base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		headers := w.Header()
+		headers.Set("X-Content-Type-Options", "nosniff")
+		headers.Set("X-Frame-Options", "DENY")
+		headers.Set("Referrer-Policy", "no-referrer")
+		headers.Set("Cross-Origin-Opener-Policy", "same-origin")
+		headers.Set("Content-Security-Policy", csp)
+		next.ServeHTTP(w, r)
 	})
 }

@@ -746,3 +746,26 @@ Running log of decisions, deviations, and tradeoffs not captured in the spec
   `no-new-privileges`, and a tmpfs on `/tmp`. Everything the server writes is
   under `/data` (SQLite and its WAL files, the snapshot repo, reports,
   `secret.key`) or `/tmp` (the analysis scratch directory, SQLite temp files).
+
+## 2026-12-04 - Report preview sandbox and browser security headers (#43)
+
+- The change report preview is a `blob:` iframe created by the SPA. It now has
+  `sandbox="allow-scripts"` without `allow-same-origin`, so the report runs in
+  an opaque origin and cannot read the API token in the UI's `localStorage`.
+- A `blob:` document inherits the CSP of the page that created it. The SPA's
+  policy therefore keeps `script-src 'unsafe-inline'`, `style-src
+  'unsafe-inline'` and `frame-src blob:`, because `pkg/configdiff` renders the
+  report's filter script and stylesheet inline. Removing any of them leaves
+  the preview rendering as inert HTML with no error in the UI. Tests in
+  `internal/webui` pin these directives. Replacing `'unsafe-inline'` with a
+  hash of the report script is the tighter option. It couples `internal/webui`
+  to `pkg/configdiff` output and is left for a later change.
+- `X-Frame-Options` and `frame-ancestors` do not apply to local-scheme
+  documents such as `blob:`, so `DENY` and `'none'` on the SPA do not block
+  the preview.
+- The security headers wrap only the SPA handler. API responses do not get
+  them, which a test asserts.
+- `report.html` fetched from the API as a top-level document carries its own
+  `Content-Security-Policy: sandbox allow-scripts; default-src 'none'; ...`.
+  Without it, opening the report URL directly would run report script in the
+  app's origin.

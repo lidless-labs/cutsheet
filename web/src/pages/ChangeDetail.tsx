@@ -240,7 +240,13 @@ export default function ChangeDetailPage() {
 
       {tab === "report" &&
         (reportUrl ? (
-          <iframe className="report-frame" title="Change report" src={reportUrl} />
+          <iframe
+            className="report-frame"
+            title="Change report"
+            src={reportUrl}
+            sandbox="allow-scripts"
+            referrerPolicy="no-referrer"
+          />
         ) : (
           <div className="loading">Loading report...</div>
         ))}

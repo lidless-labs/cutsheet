@@ -123,7 +123,7 @@ func (s *Server) auth(next http.Handler) http.Handler {
 
 // firstRunDenial returns the reason a tokenless request must be rejected.
 func (s *Server) firstRunDenial(r *http.Request) string {
-	for _, name := range []string{"X-Forwarded-For", "X-Forwarded-Host", "X-Real-Ip", "Forwarded"} {
+	for _, name := range []string{"X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Real-Ip", "Forwarded", "Via"} {
 		if _, present := r.Header[name]; present {
 			return "proxied access requires an API token (cutsheet token create)"
 		}
@@ -149,18 +149,18 @@ func (s *Server) firstRunDenial(r *http.Request) string {
 }
 
 // localHostHeader reports whether a Host header names this machine:
-// "localhost" or a loopback IP literal, with an optional numeric port.
+// "localhost" or a loopback IP literal, with an optional canonical decimal port.
 func localHostHeader(hostport string) bool {
 	host, port, err := net.SplitHostPort(hostport)
-	if err != nil {
-		host, port = hostport, ""
+	if err == nil {
+		n, err := strconv.Atoi(port)
+		if err != nil || n < 1 || n > 65535 || strconv.Itoa(n) != port {
+			return false
+		}
+	} else {
+		host = hostport
 		if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
 			host = host[1 : len(host)-1]
-		}
-	}
-	if port != "" {
-		if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
-			return false
 		}
 	}
 	return strings.EqualFold(host, "localhost") || net.ParseIP(host).IsLoopback()

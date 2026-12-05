@@ -62,8 +62,10 @@ var cliCredentialPatterns = []cliCredentialSyntax{
 	{regexp.MustCompile(`(?i)^(?:set|delete)\s+protocols\s+(?:bgp|ospf|rip)\s+.*?\s+(?:password|md5-key)\s+`), nil},
 	{regexp.MustCompile(`(?i)^(?:set|delete)\s+interfaces\s+wireguard\s+\S+\s+private-key\s+`), nil},
 	{regexp.MustCompile(`(?i)^(?:set|delete)\s+system\s+login\s+radius(?:-|\s+)server\s+\S+\s+(?:secret|key)\s+`), nil},
-	{regexp.MustCompile(`(?i)^(?:no\s+)?(?:snmp-server\s+community|(?:set|delete)\s+(?:service\s+)?snmp\s+(?:trap-target\s+\S+\s+)?community)\s+`), nil},
+	{snmpCommunity, nil},
 }
+
+var snmpCommunity = regexp.MustCompile(`(?i)^(?:no\s+)?(?:snmp-server\s+community|(?:set|delete)\s+(?:service\s+)?snmp\s+(?:trap-target\s+\S+\s+)?community)\s+`)
 
 var nonCredentialCommand = regexp.MustCompile(`(?i)^(?:no\s+)?(?:password\s+(?:encryption\s+aes|strength-check)\s*$|key\s+(?:chain(?:\s|$)|config-key\s+password-encrypt\s*$)|standby\s+\d+\s+authentication\s+md5\s+key-chain(?:\s|$))`)
 var junosSecretData = regexp.MustCompile(`(?:^|\s)(` + quotedCredential + `)\s*;?\s*## SECRET-DATA\s*$`)
@@ -137,6 +139,9 @@ func redactCredentialCommand(line string, edgeOS bool) string {
 	}
 	for _, syntax := range cliCredentialPatterns {
 		if prefix := syntax.prefix.FindString(line); prefix != "" {
+			if end, ok := numericCommunityEnd(line, len(prefix)); syntax.prefix == snmpCommunity && ok {
+				return line[:len(prefix)] + maskCredential(line[len(prefix):end]) + line[end:]
+			}
 			return redactAfter(line, len(prefix), syntax.types)
 		}
 	}
@@ -188,6 +193,21 @@ func redactCapturedCredentials(line string, pattern *regexp.Regexp) string {
 	}
 	out.WriteString(line[end:])
 	return out.String()
+}
+
+var snmpCommunityFollowers = []string{"ro", "rw", "view", "group", "authorization", "client", "clients", "network", "context", "use-ipv4acl", "use-ipv6acl"}
+
+// numericCommunityEnd reports where a short numeric SNMP community ends. In
+// `snmp-server community 12 RO` the number is the community, not a type
+// qualifier like the ASA `snmp-server community 8 VALUE`.
+func numericCommunityEnd(line string, pos int) (int, bool) {
+	token := credentialToken.FindString(line[pos:])
+	if len(token) > 2 || !isNumericToken(token) {
+		return 0, false
+	}
+	end := pos + len(token)
+	next := end + len(credentialSpace.FindString(line[end:]))
+	return end, slices.Contains(snmpCommunityFollowers, strings.ToLower(credentialToken.FindString(line[next:])))
 }
 
 func redactAfter(line string, pos int, types []string) string {

@@ -692,6 +692,12 @@ func TestRedactTypedCredentialCommands(t *testing.T) {
 		{"8-mikrotik-down-script", "generic", `add down-script="/user add name=u1 password=`, fixture, ` group=read"`},
 		{"8-mikrotik-on-up", "generic", `add on-up="/user add name=u1 password=`, fixture, ` group=read"`},
 		{"8-mikrotik-on-down", "generic", `add on-down="/user add name=u1 password=`, fixture, ` group=read"`},
+		{"numeric-community-ios", "cisco-ios", "snmp-server community ", "12", " RO"},
+		{"numeric-community-nxos", "cisco-ios", "snmp-server community ", "42", " group network-operator"},
+		{"numeric-community-junos", "junos", "set snmp community ", "12", " authorization read-only"},
+		{"numeric-community-edgeos", "edgeos", "set service snmp community ", "42", " authorization ro"},
+		{"numeric-community-bare", "cisco-ios", "snmp-server community ", "12", ""},
+		{"asa-community-type", "cisco-ios", "snmp-server community 8 ", fixture, ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			line := tt.prefix + tt.value + tt.suffix

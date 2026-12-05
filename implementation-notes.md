@@ -795,11 +795,12 @@ Running log of decisions, deviations, and tradeoffs not captured in the spec
 - Known limit: a same-host proxy that rewrites Host to `localhost` or a
   loopback address and adds no forwarding headers is indistinguishable from
   a local client. nginx with a bare `proxy_pass http://127.0.0.1:8633;` does
-  this.
-- Development from another machine (for example `npm run dev -- --host` opened
-  from a LAN address) sends a non-loopback Host, so first-run access is
-  refused. Create a token for that setup.
-  `SECURITY.md` tells operators to create a token before using any proxy.
+  this. `SECURITY.md` tells operators to create a token before using any
+  proxy.
+- The Vite dev proxy is such a proxy. With `npm run dev -- --host`, a browser
+  on another machine sends a LAN Host and is refused, but any LAN client can
+  send `Host: localhost:5173` and pass the first-run checks. Create a token
+  before starting the dev server with `--host`.
 - Device create and update bodies must be `application/json`, at most 1 MiB,
   and exactly one JSON value. The whole body is read before decoding, so the
   size cap also covers trailing bytes and bodies without a Content-Length.

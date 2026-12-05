@@ -31,7 +31,13 @@ func newTestStore(t *testing.T) *store.Store {
 func newTestServer(t *testing.T, mutate func(*Config)) (http.Handler, *store.Store) {
 	t.Helper()
 	st := newTestStore(t)
-	cfg := Config{Store: st, Version: "test", Logger: discardLogger()}
+	root := t.TempDir()
+	for _, name := range []string{"gw1.cfg", "sw1.cfg", "x.cfg"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte("fixture"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg := Config{Store: st, Version: "test", Logger: discardLogger(), FileCollectorRoot: root}
 	if mutate != nil {
 		mutate(&cfg)
 	}
@@ -111,7 +117,7 @@ func TestHealthz(t *testing.T) {
 	}
 }
 
-const fileDeviceBody = `{"id":"gw1","name":"Gateway","vendor":"edgeos","address":"198.18.0.1","collector_type":"file","collector_config":{"path":"/var/lib/cutsheet/fixtures/gw1.cfg"},"poll_interval_seconds":600}`
+const fileDeviceBody = `{"id":"gw1","name":"Gateway","vendor":"edgeos","address":"198.18.0.1","collector_type":"file","collector_config":{"path":"gw1.cfg"},"poll_interval_seconds":600}`
 
 func TestDeviceCRUD(t *testing.T) {
 	refreshed := 0
@@ -177,7 +183,7 @@ func TestDeviceCRUD(t *testing.T) {
 
 func TestDeviceCreateDefaults(t *testing.T) {
 	h, _ := newTestServer(t, nil)
-	rec := do(t, h, "POST", "/api/v1/devices", `{"id":"sw1","collector_config":{"path":"/tmp/sw1.cfg"}}`)
+	rec := do(t, h, "POST", "/api/v1/devices", `{"id":"sw1","collector_config":{"path":"sw1.cfg"}}`)
 	wantStatus(t, rec, http.StatusCreated)
 	d := decode[deviceJSON](t, rec)
 	if d.Name != "sw1" || d.Vendor != "auto" || d.CollectorType != "file" ||
@@ -192,13 +198,13 @@ func TestDeviceCreateValidation(t *testing.T) {
 		name string
 		body string
 	}{
-		{"missing id", `{"collector_config":{"path":"/tmp/x.cfg"}}`},
-		{"bad id", `{"id":"bad id!","collector_config":{"path":"/tmp/x.cfg"}}`},
+		{"missing id", `{"collector_config":{"path":"x.cfg"}}`},
+		{"bad id", `{"id":"bad id!","collector_config":{"path":"x.cfg"}}`},
 		{"unknown collector", `{"id":"x1","collector_type":"carrier-pigeon"}`},
 		{"invalid collector config", `{"id":"x1","collector_type":"file","collector_config":{"path":""}}`},
-		{"negative interval", `{"id":"x1","collector_config":{"path":"/tmp/x.cfg"},"poll_interval_seconds":-5}`},
+		{"negative interval", `{"id":"x1","collector_config":{"path":"x.cfg"},"poll_interval_seconds":-5}`},
 		{"not json", `{{{`},
-		{"unknown field", `{"id":"x1","collector_config":{"path":"/tmp/x.cfg"},"bogus":true}`},
+		{"unknown field", `{"id":"x1","collector_config":{"path":"x.cfg"},"bogus":true}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

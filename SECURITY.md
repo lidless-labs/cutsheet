@@ -27,6 +27,8 @@ You should get an acknowledgment within 72 hours. If you do not, please follow u
 
 First-run API access without a token requires a loopback connection and a Host with `localhost` or a loopback IP address. If the Host includes a port, it must be a decimal number from 1 to 65535 using only digits and without leading zeros. Requests carrying `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Proto`, `X-Real-IP`, `Forwarded`, or `Via` require a token. If a request includes an `Origin`, its host and port must match the request Host, or its value must exactly match the configured CORS origin. An Origin of `null` is rejected. Browser requests marked `Sec-Fetch-Site: cross-site` are rejected. Create a token with `cutsheet token create` before putting Cutsheet behind any reverse proxy. First-run mode cannot detect a proxy on the same host that rewrites Host to `localhost` or a loopback address and sends none of the forwarding headers above. nginx does exactly that with a bare `proxy_pass http://127.0.0.1:8633;`. Such a proxy exposes the tokenless API to every client that can reach it. After the first token is created, all protected API endpoints require bearer authentication. `/healthz` and `/api/v1/healthz` remain open.
 
+Device PATCH requests must supply credentials again when changing the collector type or its connection target. File device writes through the API require a configured file collector root, which confines file reads to that directory after symlink resolution.
+
 ## Out of scope
 
 - Issues that require an attacker to already have read or write access to the host, the data directory, or the `CUTSHEET_SECRET_KEY`.

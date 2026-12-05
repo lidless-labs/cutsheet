@@ -926,3 +926,38 @@ func captureStdout(t *testing.T, fn func()) string {
 	}
 	return string(out)
 }
+
+func TestOpenStoreCreatesPrivateData(t *testing.T) {
+	dataDir := filepath.Join(t.TempDir(), "new-data")
+	st, err := openStore(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	for path, want := range map[string]os.FileMode{
+		dataDir:                               0o700,
+		filepath.Join(dataDir, "cutsheet.db"): 0o600,
+	} {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := info.Mode().Perm(); got != want {
+			t.Errorf("%s mode = %04o, want %04o", path, got, want)
+		}
+	}
+}
+
+func TestDemoCreatesPrivateDataDir(t *testing.T) {
+	dataDir := filepath.Join(t.TempDir(), "demo")
+	if err := runDemo([]string{"--data-dir", dataDir}); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0o700 {
+		t.Errorf("demo data dir mode = %04o, want 0700", got)
+	}
+}

@@ -99,10 +99,25 @@ reports and in analysis JSON, including new SQLite records. For rollback
 snippets with fingerprints, retrieve the original values from the raw Git
 snapshot.
 
+Redaction uses best-effort pattern matching over known credential syntax.
+Every CLI credential pattern that reads a value after a keyword preserves a
+one- or two-digit type or an `encrypted`, `clear`, or `hex` qualifier when
+another value follows it.
+
 Redaction recognizes the FortiOS `ENC` marker on any `set` attribute, quoted
 Junos values beginning with `$9$`, `$1$`, `$5$`, or `$6$`, and PAN-OS tokens
 beginning with `-AQ==`. UniFi fields without the `x_` prefix use an exact-name
-list. Bare `password` or `key` lines inside Cisco banners can be over-redacted.
+list.
+
+Known redaction limits include:
+
+- MikroTik values split mid-token by a `\` line wrap and FortiOS multiline PEM
+  `private-key` bodies can expose credential material.
+- Junos and PAN-OS descriptions beginning with `$9$` and `-AQ==` respectively
+  are masked.
+- Junos brace syntax `community NAME {` is also masked under
+  `policy-options`.
+- Bare `password` or `key` lines inside Cisco banners can be over-redacted.
 
 ## Current Limitations
 

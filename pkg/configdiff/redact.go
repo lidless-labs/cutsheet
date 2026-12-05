@@ -12,8 +12,8 @@ import (
 	"strings"
 )
 
-// Credential patterns consume the command and any type qualifiers. The next
-// token holds the credential. Quoted values can contain spaces and escapes.
+// Credential prefixes consume the command. The value may start with a type
+// qualifier and may be quoted with spaces and escapes.
 const quotedCredential = `(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')`
 const credentialWord = `(?:` + quotedCredential + `|[^\s;]+)`
 
@@ -28,18 +28,27 @@ type cliCredentialSyntax struct {
 var ciscoCredentialPrefix = regexp.MustCompile(`(?i)^(?:no\s+)?(?:` +
 	`enable\s+(?:secret|password)(?:\s+level\s+\d+)?|username\s+` + credentialWord + `(?:\s+privilege\s+\d+)?\s+(?:secret|password)|` +
 	`(?:ip\s+ftp\s+|ip\s+http\s+client\s+|l2tp\s+tunnel\s+|isis\s+|neighbor\s+\S+\s+|ppp\s+(?:chap\s+|pap\s+sent-username\s+` + credentialWord + `\s+))?password|` +
-	`key\s+config-key\s+password-encrypt|(?:pac\s+|failover\s+)?key|key-string|(?:tacacs-server|radius-server)\s+.*?\bkey|crypto\s+isakmp\s+key|` +
+	`(?:server-private\s+\S+(?:\s+(?:auth-port|acct-port)\s+\d+)*|group\s+\S+)\s+key|` +
+	`key\s+config-key\s+password-encrypt|(?:pac\s+|failover\s+)?key|(?:tacacs-server|radius-server)\s+.*?\bkey|crypto\s+isakmp\s+key|` +
 	`(?:client\s+\S+\s+)?server-key|ntp\s+authentication-key\s+\d+\s+md5|` +
-	`(?:ip\s+ospf|area\s+\S+\s+virtual-link\s+\S+)\s+(?:message-digest-key\s+\d+\s+md5|authentication-key)|` +
-	`(?:ipv6\s+ospf|ospfv3)\s+authentication\s+ipsec\s+spi\s+\d+\s+\S+|` +
+	`(?:ip\s+ospf\s+|area\s+\S+\s+virtual-link\s+\S+\s+(?:` + credentialWord + `\s+)*?)?(?:message-digest-key\s+\d+\s+md5|authentication-key)|` +
+	`(?:ipv6\s+ospf|ospfv3|area\s+\S+)\s+authentication\s+ipsec\s+spi\s+\d+\s+\S+|` +
+	`mpls\s+ldp\s+(?:neighbor\s+\S+\s+password|password\s+(?:fallback|option\s+\d+\s+for\s+\S+))|` +
+	`authentication\s+mode\s+hmac-sha-256|(?:lsp|hello)-password\s+(?:hmac-md5|text)|` +
+	`(?:bind\s+authenticate\s+root-dn\s+|ldap-server\s+host\s+\S+\s+rootDN\s+)` + credentialWord + `\s+password|` +
+	`set\s+aggressive-mode\s+password|` +
 	`(?:(?:standby|vrrp|glbp)\s+\d+\s+)?authentication\s+(?:md5\s+key-string|text|(?:remote|local)\s+pre-share\s+key)|` +
 	`standby\s+\d+\s+authentication|(?:wpa-psk|security\s+wpa\s+psk\s+set-key)\s+(?:ascii|hex)|` +
-	`(?:area|domain)-password|pre-shared-key\s+address\s+\S+\s+key` +
+	`(?:area|domain)-password|pre-shared-key\s+(?:address|hostname)\s+\S+\s+key` +
 	`)\s+`)
 
 var ciscoPreSharedKey = regexp.MustCompile(`(?i)^(?:no\s+)?(?:(?:ikev[12](?:\s+(?:local|remote)-authentication)?|isakmp)\s+)?pre-shared-key\s+(?:(?:local|remote)\s+)?(?:(?:ascii-text|hexadecimal)(?:\s+|$))?`)
 
+var ospfEncryption = regexp.MustCompile(`(?i)^(?:no\s+)?(?:ipv6\s+ospf|ospfv3)\s+encryption\s+ipsec\s+spi\s+\d+\s+esp\s+\S+\s+\d+\s+`)
+var ospfIntegrity = regexp.MustCompile(`(?i)^\s+(?:md5|sha-?(?:1|256|384|512))\s+`)
+
 var cliCredentialPatterns = []cliCredentialSyntax{
+	{regexp.MustCompile(`(?i)^(?:no\s+)?key-string\s+`), []string{"password"}},
 	{regexp.MustCompile(`(?i)^(?:no\s+)?enable\s+algorithm-type\s+\S+\s+secret\s+`), nil},
 	{regexp.MustCompile(`(?i)^(?:no\s+)?(?:ip\s+nhrp\s+authentication|passwd)\s+`), nil},
 	{regexp.MustCompile(`(?i)^(?:set|delete)\s+(?:password|passwd|ha-password|psksecret(?:-remote)?|auth-pwd|priv-pwd|private-key|secret|radius-secret|tacacs-secret|passphrase|sae-password|authentication-key|key-string)\s+`), []string{"enc"}},
@@ -48,12 +57,12 @@ var cliCredentialPatterns = []cliCredentialSyntax{
 	{regexp.MustCompile(`(?i)^(?:set|delete)\s+snmp\s+v3\s+usm\s+(?:local|remote)-engine\s+(?:\S+\s+)?user\s+` + credentialWord + `\s+privacy-[\w-]+\s+privacy-key\s+`), nil},
 	{regexp.MustCompile(`(?i)^(?:set|delete)\s+(?:interfaces\s+ethernet\s+\S+\s+pppoe\s+\d+|vpn\s+l2tp\s+remote-access\s+authentication\s+local-users\s+username\s+` + credentialWord + `|service\s+dns\s+dynamic\s+interface\s+\S+\s+service\s+` + credentialWord + `)\s+password\s+`), nil},
 	{regexp.MustCompile(`(?i)^(?:set|delete)\s+.*?\s+pre-shared-key\s+`), []string{"ascii-text", "hexadecimal", "key"}},
-	{regexp.MustCompile(`(?i)^(?:(?:set|delete)\s+.*?\s+)?(?:encrypted-password|plaintext-password|plain-text-password|authentication-key|pre-shared-secret|preshared-key|passphrase|phash|bind-password|snmp-community-string|authpwd|privpwd)\s+`), nil},
+	{regexp.MustCompile(`(?i)^(?:(?:set|delete)\s+.*?\s+)?(?:encrypted-key|plaintext-key|encrypted-password|plaintext-password|plain-text-password|authentication-key|pre-shared-secret|preshared-key|passphrase|phash|bind-password|snmp-community-string|authpwd|privpwd)\s+`), nil},
 	{regexp.MustCompile(`(?i)^(?:(?:set|delete)\s+(?:(?:shared|vsys\s+\S+)\s+server-profile\s+|system\s+(?:radius-server|tacplus-server|accounting\s+destination\s+radius\s+server)\s+|access\s+radius-server\s+).+?\s+)?secret\s+`), nil},
 	{regexp.MustCompile(`(?i)^(?:set|delete)\s+protocols\s+(?:bgp|ospf|rip)\s+.*?\s+(?:password|md5-key)\s+`), nil},
 	{regexp.MustCompile(`(?i)^(?:set|delete)\s+interfaces\s+wireguard\s+\S+\s+private-key\s+`), nil},
 	{regexp.MustCompile(`(?i)^(?:set|delete)\s+system\s+login\s+radius(?:-|\s+)server\s+\S+\s+(?:secret|key)\s+`), nil},
-	{regexp.MustCompile(`(?i)^(?:no\s+)?(?:snmp-server\s+community|(?:set|delete)\s+(?:service\s+)?snmp\s+community)\s+`), nil},
+	{regexp.MustCompile(`(?i)^(?:no\s+)?(?:snmp-server\s+community|(?:set|delete)\s+(?:service\s+)?snmp\s+(?:trap-target\s+\S+\s+)?community)\s+`), nil},
 }
 
 var nonCredentialCommand = regexp.MustCompile(`(?i)^(?:no\s+)?(?:password\s+(?:encryption\s+aes|strength-check)\s*$|key\s+(?:chain(?:\s|$)|config-key\s+password-encrypt\s*$)|standby\s+\d+\s+authentication\s+md5\s+key-chain(?:\s|$))`)
@@ -92,12 +101,16 @@ func maskCredential(token string) string {
 }
 
 func redactCredentialLine(line string) string {
-	start := len(credentialSpace.FindString(line))
-	body := line[start:]
-	return redactCapturedCredentials(line[:start]+redactCredentialCommand(body), urlPassword)
+	return redactCLI(line, false)
 }
 
-func redactCredentialCommand(line string) string {
+func redactCLI(line string, edgeOS bool) string {
+	start := len(credentialSpace.FindString(line))
+	body := redactCredentialCommand(line[start:], edgeOS)
+	return redactCapturedCredentials(line[:start]+body, urlPassword)
+}
+
+func redactCredentialCommand(line string, edgeOS bool) string {
 	if nonCredentialCommand.MatchString(line) {
 		return line
 	}
@@ -106,21 +119,37 @@ func redactCredentialCommand(line string) string {
 			return line[:match[2]] + maskCredential(line[match[2]:match[3]]) + line[match[3]:]
 		}
 	}
+	if prefix := ospfEncryption.FindString(line); prefix != "" {
+		start, end := credentialValueBounds(line, len(prefix), nil)
+		if start == end {
+			return line
+		}
+		if integrity := ospfIntegrity.FindString(line[end:]); integrity != "" {
+			line = redactAfter(line, end+len(integrity), nil)
+		}
+		return line[:start] + maskCredential(line[start:end]) + line[end:]
+	}
 	if prefix := ciscoCredentialPrefix.FindString(line); prefix != "" {
-		return redactCiscoValue(line, len(prefix))
+		return redactAfter(line, len(prefix), nil)
 	}
 	if prefix := ciscoPreSharedKey.FindString(line); prefix != "" {
-		return redactCiscoValue(line, len(prefix))
+		return redactAfter(line, len(prefix), nil)
 	}
 	for _, syntax := range cliCredentialPatterns {
 		if prefix := syntax.prefix.FindString(line); prefix != "" {
 			return redactAfter(line, len(prefix), syntax.types)
 		}
 	}
+	if edgeOS {
+		if masked := redactEdgeOSPath(line); masked != line {
+			return masked
+		}
+	}
 	if prefix := snmpHost.FindString(line); prefix != "" {
 		// SNMPv3 uses a named user instead of a community string.
 		next := strings.ToLower(credentialToken.FindString(line[len(prefix):]))
-		if next == "version" || next == "traps" || next == "informs" || next == "vrf" || next == "use-vrf" {
+		switch next {
+		case "version", "traps", "informs", "vrf", "use-vrf", "filter-vrf", "source-interface":
 			return line
 		}
 		return redactAfter(line, len(prefix), nil)
@@ -144,25 +173,6 @@ func redactCredentialCommand(line string) string {
 	return line
 }
 
-// A token is a Cisco type qualifier only when another value follows.
-func redactCiscoValue(line string, pos int) string {
-	token := credentialToken.FindString(line[pos:])
-	lower := strings.ToLower(token)
-	if (len(token) <= 2 && isNumericToken(token)) || lower == "encrypted" || lower == "clear" {
-		next := pos + len(token)
-		next += len(credentialSpace.FindString(line[next:]))
-		if credentialToken.MatchString(line[next:]) {
-			return redactAfter(line, next, nil)
-		}
-		switch lower {
-		case "0", "5", "6", "7", "8", "9":
-			// Preserve the legacy handling of incomplete typed commands.
-			return line
-		}
-	}
-	return redactAfter(line, pos, nil)
-}
-
 func redactCapturedCredentials(line string, pattern *regexp.Regexp) string {
 	matches := pattern.FindAllStringSubmatchIndex(line, -1)
 	if len(matches) == 0 {
@@ -181,21 +191,44 @@ func redactCapturedCredentials(line string, pattern *regexp.Regexp) string {
 }
 
 func redactAfter(line string, pos int, types []string) string {
+	start, end := credentialValueBounds(line, pos, types)
+	if start == end {
+		return line
+	}
+	return line[:start] + maskCredential(line[start:end]) + line[end:]
+}
+
+func credentialValueBounds(line string, pos int, types []string) (int, int) {
 	token := credentialToken.FindString(line[pos:])
-	if slices.Contains(types, strings.ToLower(token)) {
+	lower := strings.ToLower(token)
+	if slices.Contains(types, lower) {
 		pos += len(token)
 		pos += len(credentialSpace.FindString(line[pos:]))
 		token = credentialToken.FindString(line[pos:])
+		lower = strings.ToLower(token)
 	}
-	if token == "" {
-		return line
+	end := pos + len(token)
+	numericType := len(token) <= 2 && isNumericToken(token)
+	if numericType || lower == "encrypted" || lower == "clear" || lower == "hex" {
+		next := end + len(credentialSpace.FindString(line[end:]))
+		if value := credentialToken.FindString(line[next:]); value != "" {
+			return next, next + len(value)
+		}
+		// Preserve incomplete Cisco commands while allowing standalone
+		// numeric values in other syntaxes, such as an SNMP community.
+		if prefix := ciscoCredentialPrefix.FindString(line); len(prefix) == pos {
+			return pos, pos
+		}
+		if prefix := ciscoPreSharedKey.FindString(line); len(prefix) == pos {
+			return pos, pos
+		}
 	}
 	// A bare key number identifies a key-chain entry.
 	if strings.EqualFold(strings.TrimSpace(line[:pos]), "key") && isNumericToken(token) &&
-		strings.TrimSpace(line[pos+len(token):]) == "" {
-		return line
+		strings.TrimSpace(line[end:]) == "" {
+		return pos, pos
 	}
-	return line[:pos] + maskCredential(token) + line[pos+len(token):]
+	return pos, end
 }
 
 func redactSNMPUser(line string, pos int) string {
@@ -206,13 +239,12 @@ func redactSNMPUser(line string, pos int) string {
 		if key == nil {
 			break
 		}
-		end := pos + key[1]
-		token := credentialToken.FindString(line[end:])
-		out.WriteString(line[pos:end])
-		if token != "" {
-			out.WriteString(maskCredential(token))
+		start, end := credentialValueBounds(line, pos+key[1], nil)
+		out.WriteString(line[pos:start])
+		if start != end {
+			out.WriteString(maskCredential(line[start:end]))
 		}
-		pos = end + len(token)
+		pos = end
 	}
 	out.WriteString(line[pos:])
 	return out.String()
@@ -252,7 +284,7 @@ func redactMikrotikLine(line string, allowContinuation bool) string {
 		switch {
 		case isMikrotikCredential(name), snmpCommunity && name == "name":
 			value = maskCredential(value)
-		case name == "on-event" && strings.HasPrefix(value, `"`) && strings.HasSuffix(value, `"`) && len(value) >= 2:
+		case isMikrotikScript(name) && strings.HasPrefix(value, `"`) && strings.HasSuffix(value, `"`) && len(value) >= 2:
 			value = `"` + redactCapturedCredentials(value[1:len(value)-1], mikrotikEventPassword) + `"`
 		default:
 			continue
@@ -265,11 +297,19 @@ func redactMikrotikLine(line string, allowContinuation bool) string {
 	return out.String()
 }
 
+func isMikrotikScript(name string) bool {
+	switch name {
+	case "on-event", "source", "up-script", "down-script", "on-up", "on-down":
+		return true
+	}
+	return false
+}
+
 func isMikrotikCredential(name string) bool {
 	switch strings.ToLower(name) {
 	case "password", "secret", "wpa-pre-shared-key", "wpa2-pre-shared-key", "wpa3-pre-shared-key", "passphrase",
 		"private-key", "preshared-key", "authentication-key", "auth-key", "static-key-0", "management-protection-key",
-		"authentication-password", "encryption-password", "privacy-password", "tcp-md5-key", "ipsec-secret":
+		"authentication-password", "encryption-password", "privacy-password", "tcp-md5-key", "ipsec-secret", "trap-community":
 		return true
 	}
 	return false
@@ -406,9 +446,8 @@ func redactBlockLine(parser string, block configBlock, line string) string {
 			return redactCapturedCredentials(line, urlPassword)
 		}
 	case "edgeos":
-		if masked := redactEdgeOSPath(line); masked != line {
-			return redactCapturedCredentials(masked, urlPassword)
-		}
+		// UNMS URLs can also have userinfo, which the CLI pass masks.
+		return redactCLI(redactCapturedCredentials(line, edgeOSUNMSKey), true)
 	case "generic":
 		if masked := redactMikrotikLine(line, true); masked != line {
 			return redactCapturedCredentials(masked, urlPassword)
@@ -435,9 +474,6 @@ func redactEdgeOSPath(line string) string {
 	if prefix := edgeOSRadiusKey.FindString(line); prefix != "" {
 		return redactAfter(line, len(prefix), nil)
 	}
-	if masked := redactCapturedCredentials(line, edgeOSUNMSKey); masked != line {
-		return masked
-	}
 	words := credentialWords.FindAllStringIndex(line, -1)
 	if len(words) < 3 {
 		return line
@@ -446,15 +482,19 @@ func redactEdgeOSPath(line string) string {
 	if verb != "set" && verb != "delete" {
 		return line
 	}
-	for i, word := range words[1 : len(words)-1] {
+	for _, word := range words[1 : len(words)-2] {
 		switch strings.ToLower(line[word[0]:word[1]]) {
 		case "description", "host-name", "hostname":
 			return line
-		case "password", "md5-key", "secret":
-			return redactAfter(line, words[i+2][0], nil)
 		}
 	}
-	return line
+	leaf := words[len(words)-2]
+	switch strings.ToLower(line[leaf[0]:leaf[1]]) {
+	case "password", "md5-key", "secret":
+		return redactAfter(line, words[len(words)-1][0], nil)
+	default:
+		return line
+	}
 }
 
 func redactMarkedTokens(line string, marked func(string) bool) string {
@@ -520,18 +560,18 @@ func redactStrings(v reflect.Value, redact func(string) string) {
 	}
 }
 
-func redactPolicyFindings(findings []PolicyFinding) {
+func redactPolicyFindings(parser string, findings []PolicyFinding) {
 	for i := range findings {
 		finding := &findings[i]
 		requirement := finding.Requirement
 		finding.Evidence = slices.Clone(finding.Evidence)
-		finding.Requirement = redactCredentialLine(requirement)
+		finding.Requirement = redactBlockLine(parser, configBlock{}, requirement)
 		for j, line := range finding.Evidence {
 			if prefix, ok := strings.CutSuffix(line, " is absent"); ok && strings.HasSuffix(prefix, requirement) {
 				finding.Evidence[j] = strings.TrimSuffix(prefix, requirement) + finding.Requirement + " is absent"
 				continue
 			}
-			finding.Evidence[j] = redactCredentialLine(line)
+			finding.Evidence[j] = redactBlockLine(parser, configBlock{}, line)
 		}
 	}
 }

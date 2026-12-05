@@ -88,7 +88,8 @@ func EvaluatePolicy(policy DesiredStatePolicy, input PolicyEvaluationInput) (Pol
 	if err != nil {
 		return PolicyEvaluationResult{}, err
 	}
-	current := evaluatePolicySnapshot(policy, "current", parser.Parse(input.CurrentContent, vendor))
+	parsedCurrent := parser.Parse(input.CurrentContent, vendor)
+	current := evaluatePolicySnapshot(policy, "current", parsedCurrent)
 	predecessor := evaluatePolicySnapshot(policy, "predecessor", parser.Parse(input.PredecessorContent, vendor))
 	baseline := evaluatePolicySnapshot(policy, "selected_baseline", parser.Parse(input.BaselineContent, vendor))
 	result := PolicyEvaluationResult{
@@ -101,12 +102,12 @@ func EvaluatePolicy(policy DesiredStatePolicy, input PolicyEvaluationInput) (Pol
 			comparePolicyFindings(policy.Version, "selected_baseline", current.Findings, baseline.Findings),
 		},
 	}
-	redactPolicyFindings(result.Current.Findings)
-	redactPolicyFindings(result.Predecessor.Findings)
-	redactPolicyFindings(result.SelectedBaseline.Findings)
+	redactPolicyFindings(parsedCurrent.Detection.Parser, result.Current.Findings)
+	redactPolicyFindings(parsedCurrent.Detection.Parser, result.Predecessor.Findings)
+	redactPolicyFindings(parsedCurrent.Detection.Parser, result.SelectedBaseline.Findings)
 	for i := range result.Comparisons {
-		redactPolicyFindings(result.Comparisons[i].IntroducedFindings)
-		redactPolicyFindings(result.Comparisons[i].ResolvedFindings)
+		redactPolicyFindings(parsedCurrent.Detection.Parser, result.Comparisons[i].IntroducedFindings)
+		redactPolicyFindings(parsedCurrent.Detection.Parser, result.Comparisons[i].ResolvedFindings)
 	}
 	return result, nil
 }

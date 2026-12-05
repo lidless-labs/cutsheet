@@ -117,6 +117,13 @@ interface GigabitEthernet0/1
  ip nhrp authentication VALUE
 key chain KC1
 pre-shared-key address 192.0.2.8 key VALUE
+username xr-user
+ secret 10 $6$VALUE
+aaa group server radius RAD
+ server-private 192.0.2.1 key 7 VALUE
+mpls ldp neighbor 192.0.2.1 password 7 VALUE
+router ospf 1
+ message-digest-key 1 md5 encrypted VALUE
 passwd VALUE encrypted`},
 		{"junos", `set system ntp authentication-key 1 type md5 value "VALUE"
 set access radius-server 198.51.100.5 secret "VALUE"
@@ -150,7 +157,8 @@ set authentication-key ENC VALUE`},
 		{"edgeos", `set interfaces ethernet eth0 pppoe 0 password VALUE
 set interfaces ethernet eth1 vif 201 pppoe 0 password VALUE
 set vpn l2tp remote-access authentication local-users username u1 password VALUE
-set service dns dynamic interface eth0 service dyndns password VALUE`},
+set service dns dynamic interface eth0 service dyndns password VALUE
+set service snmp trap-target 192.0.2.1 community VALUE`},
 		{"generic", `/user
 add name=demo password=VALUE
 /ip ipsec identity
@@ -192,12 +200,27 @@ set [ find default-name=wlan1 ] wpa2-pre-shared-key=VALUE
 				}
 			}
 			assertNoFixture("marshaled Analysis", string(encoded))
-			for _, name := range []string{"report.html", "change-summary.md", "risk-analysis.md", "touched-objects.md", "rollback-plan.md", "validation-plan.md", "operator-checklist.md", "stakeholder-brief.md"} {
+			entries, err := os.ReadDir(opts.OutDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			seen := make(map[string]bool, len(entries))
+			for _, entry := range entries {
+				name := entry.Name()
+				if name != "report.html" && filepath.Ext(name) != ".md" {
+					continue
+				}
 				data, err := os.ReadFile(filepath.Join(opts.OutDir, name))
 				if err != nil {
 					t.Fatal(err)
 				}
+				seen[name] = true
 				assertNoFixture(name, string(data))
+			}
+			for _, name := range []string{"report.html", "change-summary.md", "risk-analysis.md", "touched-objects.md", "rollback-plan.md", "validation-plan.md", "operator-checklist.md", "stakeholder-brief.md"} {
+				if !seen[name] {
+					t.Errorf("missing report %s", name)
+				}
 			}
 		})
 	}
@@ -622,5 +645,149 @@ func TestPolicyRedactsSNMPHostVRFEvidence(t *testing.T) {
 	findings := result.Current.Findings
 	if len(findings) != 1 || strings.Join(findings[0].Evidence, "") != prefix+testCredentialToken(fixture) {
 		t.Errorf("expected redacted SNMP evidence, got %+v", findings)
+	}
+}
+
+func TestRedactTypedCredentialCommands(t *testing.T) {
+	const fixture = "example-rotation-value"
+	for _, tt := range []struct {
+		name, parser, prefix, value, suffix string
+	}{
+		{"1-xr-secret-10", "cisco-ios", " secret 10 ", "$6$" + fixture, ""},
+		{"1-xr-secret-5", "cisco-ios", " secret 5 ", "$1$" + fixture, ""},
+		{"1-authentication-key-encrypted", "cisco-ios", "authentication-key encrypted ", fixture, ""},
+		{"1-community-encrypted", "cisco-ios", "snmp-server community encrypted ", fixture, " RO"},
+		{"1-community-clear", "cisco-ios", "snmp-server community clear ", fixture, " RO"},
+		{"1-asa-failover-hex", "cisco-ios", "failover key hex ", fixture, ""},
+		{"1-ikev2-hex", "cisco-ios", "ikev2 local-authentication pre-shared-key hex ", "0x" + fixture, ""},
+		{"1-asa-host-community", "cisco-ios", "snmp-server host inside 192.0.2.1 community 0 ", fixture, ""},
+		{"1-authentication-key-zero", "cisco-ios", "  authentication-key 0 ", fixture, ""},
+		{"1-key-string-password", "cisco-ios", " key-string password ", "0822455D0A16", ""},
+		{"1-snmp-user-qualifiers", "cisco-ios", "snmp-server user u1 network-admin auth md5 encrypted ", fixture, " localizedkey"},
+		{"2-server-private", "cisco-ios", " server-private 192.0.2.1 key 7 ", fixture, ""},
+		{"2-server-private-ports", "cisco-ios", " server-private 192.0.2.1 auth-port 1645 acct-port 1646 key 7 ", fixture, ""},
+		{"3-ldp-neighbor", "cisco-ios", "mpls ldp neighbor 192.0.2.1 password 7 ", fixture, ""},
+		{"3-ldp-fallback", "cisco-ios", "mpls ldp password fallback 7 ", fixture, ""},
+		{"3-ldp-option", "cisco-ios", "mpls ldp password option 1 for ACL 7 ", fixture, ""},
+		{"3-eigrp", "cisco-ios", "   authentication mode hmac-sha-256 7 ", fixture, ""},
+		{"3-ospf-area", "cisco-ios", " area 0 authentication ipsec spi 256 sha1 ", fixture, ""},
+		{"3-virtual-link", "cisco-ios", " area 1 virtual-link 192.0.2.1 hello-interval 5 authentication-key 7 ", fixture, ""},
+		{"3-virtual-link-md5", "cisco-ios", " area 1 virtual-link 192.0.2.1 authentication message-digest message-digest-key 1 md5 ", fixture, ""},
+		{"3-keyring-hostname", "cisco-ios", " pre-shared-key hostname peer.example.com key ", fixture, ""},
+		{"3-bind", "cisco-ios", " bind authenticate root-dn CN=admin,DC=example,DC=com password 7 ", fixture, ""},
+		{"3-vpn-group", "cisco-ios", " group G key 6 ", fixture, ""},
+		{"3-aggressive-mode", "cisco-ios", " set aggressive-mode password ", fixture, ""},
+		{"4-xr-ospf", "cisco-ios", " message-digest-key 1 md5 encrypted ", fixture, ""},
+		{"4-xr-isis-lsp", "cisco-ios", " lsp-password hmac-md5 encrypted ", fixture, ""},
+		{"4-xr-isis-hello", "cisco-ios", " hello-password hmac-md5 encrypted ", fixture, ""},
+		{"4-xr-isis-text", "cisco-ios", " hello-password text ", fixture, ""},
+		{"4-nxos-ldap", "cisco-ios", `ldap-server host 192.0.2.1 rootDN "cn=admin,dc=example,dc=com" password 7 `, fixture, " port 389"},
+		{"5-vyos-snmp-trap", "edgeos", "set service snmp trap-target 192.0.2.1 community ", fixture, ""},
+		{"5-vyos-snmp-auth", "edgeos", "set service snmp v3 user u1 auth encrypted-key ", "0x" + fixture, ""},
+		{"5-vyos-snmp-privacy", "edgeos", "set service snmp v3 user u1 privacy plaintext-key ", fixture, ""},
+		{"7-edgeos-user-named-secret", "edgeos", "set system login user secret authentication encrypted-password '", "$6$" + fixture, "'"},
+		{"8-mikrotik-trap", "generic", "add trap-community=", fixture, " name=trap"},
+		{"8-mikrotik-source", "generic", `add source="/user add name=u1 password=`, fixture, ` group=read"`},
+		{"8-mikrotik-up-script", "generic", `add up-script="/user add name=u1 password=`, fixture, ` group=read"`},
+		{"8-mikrotik-down-script", "generic", `add down-script="/user add name=u1 password=`, fixture, ` group=read"`},
+		{"8-mikrotik-on-up", "generic", `add on-up="/user add name=u1 password=`, fixture, ` group=read"`},
+		{"8-mikrotik-on-down", "generic", `add on-down="/user add name=u1 password=`, fixture, ` group=read"`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			line := tt.prefix + tt.value + tt.suffix
+			want := tt.prefix + testCredentialToken(tt.value) + tt.suffix
+			if got := redactBlockLine(tt.parser, configBlock{}, line); got != want {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		})
+	}
+
+	for _, protocol := range []string{"ospfv3", "ipv6 ospf"} {
+		t.Run("3-encryption-"+protocol, func(t *testing.T) {
+			const other = "example-integrity-value"
+			prefix := " " + protocol + " encryption ipsec spi 256 esp aes-cbc 128 "
+			line := prefix + fixture + " sha1 " + other
+			want := prefix + testCredentialToken(fixture) + " sha1 " + testCredentialToken(other)
+			if got := redactCredentialLine(line); got != want {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		})
+	}
+
+	for _, tt := range []struct{ parser, line string }{
+		{"edgeos", "set firewall name password rule 10 action accept"},
+		{"edgeos", "set service dhcp-server shared-network-name LAN subnet 192.0.2.0/24 static-mapping secret ip-address 192.0.2.10"},
+		{"edgeos", "set system host-name password"},
+		{"cisco-ios", "snmp-server host 192.0.2.1 filter-vrf v1"},
+		{"cisco-ios", "snmp-server host 192.0.2.1 source-interface mgmt0"},
+		{"cisco-ios", "username admin password 7"},
+		{"cisco-ios", " password encrypted"},
+		{"cisco-ios", " password clear"},
+		{"cisco-ios", "key chain"},
+		{"cisco-ios", "key 10"},
+		{"cisco-ios", "standby 1 authentication md5 key-chain K"},
+		{"cisco-ios", "isis authentication key-chain K"},
+		{"cisco-ios", "mka pre-shared-key key-chain K"},
+		{"cisco-ios", "tunnel key 100"},
+		{"cisco-ios", "ip access-list extended password"},
+		{"cisco-ios", "route-map secret permit 10"},
+	} {
+		t.Run(tt.line, func(t *testing.T) {
+			if got := redactBlockLine(tt.parser, configBlock{}, tt.line); got != tt.line {
+				t.Errorf("got %q, want %q", got, tt.line)
+			}
+		})
+	}
+}
+
+func TestPolicyRedactsDetectedCredentialSyntax(t *testing.T) {
+	const fixture = "example-policy-value"
+	for _, tt := range []struct {
+		name, vendor, before, value, after string
+		service                            string
+	}{
+		{"3-eigrp", "cisco-ios", "authentication mode hmac-sha-256 7 ", fixture, "", ""},
+		{"6-junos-isis", "junos", `set protocols isis interface ge-0/0/0.0 level 2 hello-authentication-key "`, "$9$" + fixture, `"`, ""},
+		{"6-junos-community", "junos", `set snmp v3 snmp-community idx security-name sn community-name "`, "$9$" + fixture, `"`, "snmp"},
+		{"6-junos-radius", "junos", `set access profile p radius-server 192.0.2.1 secret "`, "$9$" + fixture, `"`, ""},
+		{"6-panos-trap", "panos", "set shared log-settings snmptrap p version v2c server s community ", fixture, "", "snmp"},
+		{"6-fortios-enc", "fortios", "set ddns-key ENC ", fixture, "", ""},
+		{"6-edgeos-path", "edgeos", "set interfaces ethernet eth0 ip ospf authentication md5 key-id 1 md5-key ", fixture, "", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			line := tt.before + tt.value + tt.after
+			want := tt.before + testCredentialToken(tt.value) + tt.after
+			policy := DesiredStatePolicy{Version: "v1"}
+			switch {
+			case tt.service != "":
+				policy.Forbidden.ManagementServices = []string{tt.service}
+			case tt.vendor == "fortios":
+				// A required statement is cited in the finding for an empty snapshot.
+				policy.Required.AAA = []string{line}
+			default:
+				policy.Forbidden.AAA = []string{line}
+			}
+			input := PolicyEvaluationInput{CurrentContent: line, Vendor: tt.vendor}
+			result, err := EvaluatePolicy(policy, input)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			findings := result.Current.Findings
+			if tt.vendor == "fortios" {
+				findings = result.Predecessor.Findings
+				want = "required aaa " + strings.ReplaceAll(strings.ToLower(line), tt.value, testCredentialToken(tt.value)) + " is absent"
+			}
+			if len(findings) != 1 || strings.Join(findings[0].Evidence, "") != want {
+				t.Fatalf("evidence = %+v, want %q", findings, want)
+			}
+			encoded, err := json.Marshal(result)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(strings.ToLower(string(encoded)), fixture) {
+				t.Errorf("policy results leaked %q: %s", fixture, encoded)
+			}
+		})
 	}
 }

@@ -861,14 +861,23 @@ Running log of decisions, deviations, and tradeoffs not captured in the spec
 ## 2026-12-05 - Output-boundary credential redaction (#59)
 
 - After parsing, analysis, and policy evaluation, redaction processes every
-  string in `Analysis` and the policy results.
+  string in `Analysis` and the policy results. Policy evidence uses the
+  detected parser's rules.
+- Redaction uses best-effort pattern matching over known credential syntax.
+  Every CLI credential pattern that reads a value after a keyword preserves a
+  one- or two-digit type or an `encrypted`, `clear`, or `hex` qualifier when
+  another value follows it.
 - Credential fingerprints use a prefix of an unkeyed SHA-256 hash. Someone
   can match guessable credentials such as the SNMP community `public` by
   hashing candidates.
 - Snapshots stay raw. Existing reports and database rows keep their original
   contents.
-- Junos brace-format masking of `community NAME {` can also mask the names
-  of non-SNMP community blocks.
+- Junos brace syntax `community NAME {` is also masked under
+  `policy-options`.
+- Junos and PAN-OS descriptions beginning with `$9$` and `-AQ==` respectively
+  are masked.
+- MikroTik values split mid-token by a `\` line wrap and FortiOS multiline PEM
+  `private-key` bodies can expose credential material.
 - FortiOS `set <attribute> ENC <value>`, quoted Junos `$9$`-style values,
   and PAN-OS tokens beginning with `-AQ==` are redacted by their format.
 - UniFi keys without the `x_` prefix rely on the exact-name list.

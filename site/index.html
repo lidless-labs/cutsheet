@@ -3,12 +3,105 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cutsheet - know what changed on your network</title>
-<meta name="description" content="Cutsheet watches your network device configs, keeps a git-backed history, and turns every change into a risk-analyzed report a human can read. Open source, read-only, single binary.">
-<meta property="og:title" content="Cutsheet">
-<meta property="og:description" content="Network change intelligence. Config snapshots, git history, risk-analyzed change reports. Never pushes config.">
-<meta property="og:url" content="https://cutsheet.dev">
+<title>Cutsheet: Network Config Diff &amp; Change Risk Analysis</title>
+<meta name="description" content="Self-hosted network config change analysis for switches, routers, and firewalls. Track read-only Git snapshots and review structured diffs and risk findings.">
+<link rel="canonical" href="https://cutsheet.dev/">
+<link rel="alternate" type="text/plain" href="https://cutsheet.dev/llms.txt">
+<meta property="og:title" content="Cutsheet: Network Config Diff &amp; Change Risk Analysis">
+<meta property="og:description" content="Self-hosted network config change analysis for switches, routers, and firewalls. Track read-only Git snapshots and review structured diffs and risk findings.">
+<meta property="og:url" content="https://cutsheet.dev/">
 <meta property="og:type" content="website">
+<meta property="og:site_name" content="Cutsheet">
+<meta property="og:image" content="https://raw.githubusercontent.com/lidless-labs/cutsheet/94a71840e606ae19583201f1949967ce88ddba8a/docs/assets/cutsheet-social-preview.jpg">
+<meta property="og:image:width" content="2048">
+<meta property="og:image:height" content="878">
+<meta property="og:image:alt" content="Watercolor of a chef comparing two pinned prep diagrams">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:site" content="@solomonneas">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://lidless.dev/#organization",
+      "name": "Lidless Labs",
+      "url": "https://lidless.dev",
+      "sameAs": [
+        "https://github.com/lidless-labs"
+      ]
+    },
+    {
+      "@type": [
+        "SoftwareApplication",
+        "SoftwareSourceCode"
+      ],
+      "@id": "https://cutsheet.dev/#software",
+      "name": "Cutsheet",
+      "url": "https://cutsheet.dev/",
+      "description": "Self-hosted network config change analysis for switches, routers, and firewalls. Track read-only Git snapshots and review structured diffs and risk findings.",
+      "publisher": {
+        "@id": "https://lidless.dev/#organization"
+      },
+      "codeRepository": "https://github.com/lidless-labs/cutsheet",
+      "license": "https://opensource.org/licenses/MIT",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "Linux, macOS, Docker",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "USD"
+      },
+      "featureList": [
+        "Read-only collection through SSH, supported APIs, and local files",
+        "Git-backed configuration snapshot history",
+        "Structured diffs with severity-ranked findings and config evidence",
+        "Rollback guidance and validation checklists",
+        "Embedded web timeline and offline diff CLI"
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://cutsheet.dev/#faq",
+      "url": "https://cutsheet.dev/",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "How does Cutsheet compare with Oxidized and rConfig?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Oxidized backs up device configs, and rConfig also provides config management. Cutsheet stores snapshots in Git and uses structured diffs to flag risks such as broadened ACLs and trunk changes."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does Cutsheet push configuration changes?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. Cutsheet uses read-only collectors. Operators apply any changes or rollback steps themselves."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Which network devices does Cutsheet support?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Cutsheet analyzes switch, router, and firewall configs. Collection uses SSH, supported APIs, or local files. See the parser reference for format and collection details."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Can I run Cutsheet as a single binary or in Docker?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Build a single Go server binary with an embedded web UI on Linux or macOS, or build and run it with Docker Compose."
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230B0F14'/%3E%3Cpath d='M6 8h20M6 14h20M6 20h12' stroke='%23E8EDF2' stroke-width='2.5'/%3E%3Cpath d='M22 17l6 6M28 17l-6 6' stroke='%23E74C3C' stroke-width='2.5'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -167,13 +260,13 @@ footer a{color:var(--dim)}
   <div class="mark">
     <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="4" fill="#10161E" stroke="#1C2733"/><path d="M7 9h18M7 15h18M7 21h10" stroke="#E8EDF2" stroke-width="2.4" stroke-linecap="round"/><path d="M21.5 18.5l5.5 5.5M27 18.5L21.5 24" stroke="#E74C3C" stroke-width="2.4" stroke-linecap="round"/></svg>
     CUTSHEET
-    <span class="tag">v0.1 SOON</span>
+    <span class="tag">OPEN SOURCE</span>
   </div>
   <nav>
     <a href="#how">How it works</a>
     <a href="#vendors">Vendors</a>
     <a href="#quickstart">Quickstart</a>
-    <a href="https://github.com/solomonneas">GitHub</a>
+    <a href="https://github.com/lidless-labs/cutsheet">GitHub</a>
   </nav>
 </header>
 
@@ -183,9 +276,9 @@ footer a{color:var(--dim)}
     <p class="sub">Cutsheet watches your device configs, keeps a <b>git-backed history</b>, and turns every change into a <b>risk-analyzed report</b> a human can read. Built for the team that finds out about config changes the hard way.</p>
     <div class="cta">
       <a class="btn primary" href="#quickstart">See the quickstart</a>
-      <a class="btn" href="https://github.com/solomonneas">Follow the build</a>
+      <a class="btn" href="https://github.com/lidless-labs/cutsheet">View on GitHub</a>
     </div>
-    <p class="hero-note">Open source. Apache-2.0. Single binary. Read-only by design.</p>
+    <p class="hero-note">Open source. MIT. Single binary. Read-only by design.</p>
   </div>
 
   <div class="term">
@@ -214,7 +307,7 @@ footer a{color:var(--dim)}
 
 <section id="how">
   <p class="kicker">How it works</p>
-  <h2>Collect. Commit. Explain.</h2>
+  <h2>How does Cutsheet compare with Oxidized and rConfig?</h2>
   <div class="steps">
     <div class="step">
       <div class="n">01 / COLLECT</div>
@@ -229,7 +322,7 @@ footer a{color:var(--dim)}
     <div class="step">
       <div class="n">03 / EXPLAIN</div>
       <h3>Risk-analyzed reports</h3>
-      <p>Deterministic analysis flags broadened ACLs, trunk changes, AAA edits, lost monitoring. Reports written for operators, reviewers, and the change board.</p>
+      <p>Oxidized backs up device configs, and rConfig also provides config management. Cutsheet stores snapshots in Git and uses structured diffs to flag risks such as broadened ACLs and trunk changes.</p>
     </div>
   </div>
 </section>
@@ -249,7 +342,7 @@ footer a{color:var(--dim)}
 
 <section id="vendors">
   <p class="kicker">Vendor support</p>
-  <h2>Multi-vendor from day one.</h2>
+  <h2>Which network devices does Cutsheet support?</h2>
   <div class="vendors">
     <span class="vendor"><b>Cisco</b> IOS / IOS XE</span>
     <span class="vendor"><b>Juniper</b> Junos</span>
@@ -260,30 +353,30 @@ footer a{color:var(--dim)}
     <span class="vendor"><b>UniFi</b> Controller</span>
     <span class="vendor"><b>Generic</b> text configs</span>
   </div>
-  <p class="vendors-note">Deterministic parsers, not regex roulette. Auto-detection with vendor-exclusive structural tokens, and a generic fallback for everything else.</p>
+  <p class="vendors-note">Cutsheet analyzes switch, router, and firewall configs. Collection uses SSH, supported APIs, or local files. See the <a href="https://github.com/lidless-labs/cutsheet/blob/main/docs/parsers.md">parser reference</a> for format and collection details.</p>
 </section>
 
 <div class="creed">
-  <h2>Cutsheet never pushes config.</h2>
-  <p>Read-only collectors, full stop. No config push, no remediation scripts run against your gear, no "just let us fix it for you". Cutsheet observes and explains; <b>your hands stay on the keyboard</b>. That is a design decision, not a missing feature.</p>
+  <h2>Does Cutsheet push configuration changes?</h2>
+  <p>No. Cutsheet uses read-only collectors. Operators apply any changes or rollback steps themselves.</p>
 </div>
 
 <section id="quickstart">
   <p class="kicker">Quickstart</p>
-  <h2>Fifteen minutes to a timeline.</h2>
-  <div class="qs"><pre><span class="p">$</span> <span class="cmd">docker compose up -d</span>
+  <h2>Can I run Cutsheet as a single binary or in Docker?</h2>
+  <div class="qs"><pre><span class="p">$</span> <span class="cmd">docker compose up -d --build</span>
 <span class="p">$</span> <span class="cmd">docker compose exec cutsheet cutsheet token create --data-dir /data --name admin</span>
 <span class="out">token: cst_... (shown once)</span>
 <span class="p">$</span> <span class="cmd">cutsheet device add --id core-sw --collector ssh --vendor cisco-ios ...</span>
 
 <span class="out"># no hardware handy? seed a demo timeline:</span>
 <span class="p">$</span> <span class="cmd">cutsheet demo --data-dir ./data &amp;&amp; cutsheet serve --data-dir ./data</span></pre></div>
-  <p class="hero-note" style="margin-top:14px">v0.1 source and binaries land soon. Until then the build is happening in the open on <a href="https://github.com/solomonneas">GitHub</a>.</p>
+  <p class="hero-note" style="margin-top:14px">Build a single Go server binary with an embedded web UI on Linux or macOS, or build and run it with Docker Compose. <a href="https://github.com/lidless-labs/cutsheet#install-and-run">Installation instructions</a>.</p>
 </section>
 
 <footer>
-  <span>Cutsheet. Apache-2.0. Built by <a href="https://solomonneas.dev">Solomon Neas</a>.</span>
-  <span><a href="https://github.com/solomonneas">github.com/solomonneas</a></span>
+  <span>Cutsheet. MIT. Built by <a href="https://solomonneas.dev">Solomon Neas</a>.</span>
+  <span><a href="https://github.com/lidless-labs/cutsheet">github.com/lidless-labs/cutsheet</a></span>
 </footer>
 
 </div>

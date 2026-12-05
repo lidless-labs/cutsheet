@@ -1,0 +1,21 @@
+# Cutsheet
+
+> Cutsheet is a self-hosted network change intelligence tool and an Oxidized alternative for tracking and analyzing config changes on switches, routers, and firewalls.
+
+Cutsheet collects read-only configuration snapshots through SSH, supported APIs, or local files. It commits changed snapshots to Git and analyzes structured diffs for risks such as broader firewall access, VLAN trunk changes, and changes to routing peers. Reports include severity, config evidence, rollback guidance, and validation steps.
+
+The server ships as a single Go binary with an embedded web UI. Cutsheet uses the MIT license.
+
+Clone the source with `git clone --branch main https://github.com/lidless-labs/cutsheet.git` and run `cd cutsheet`. With Go 1.26 and Make installed, run `make build` and `./cutsheet serve --data-dir ./data`. For Docker Compose, run `docker compose up -d --build` and `docker compose exec cutsheet cutsheet token create --data-dir /data --name web-ui`.
+
+## Documentation
+
+- [GitHub repository](https://github.com/lidless-labs/cutsheet)
+- [Install and run](https://github.com/lidless-labs/cutsheet#install-and-run)
+- [Supported config formats and risk rules](https://github.com/lidless-labs/cutsheet/blob/main/docs/parsers.md)
+
+## Project links
+
+- [Cutsheet homepage](https://cutsheet.dev/)
+- [MIT license](https://github.com/lidless-labs/cutsheet/blob/main/LICENSE)
+- [Lidless Labs hub](https://lidless.dev)

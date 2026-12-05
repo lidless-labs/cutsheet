@@ -882,3 +882,10 @@ Running log of decisions, deviations, and tradeoffs not captured in the spec
   and PAN-OS tokens beginning with `-AQ==` are redacted by their format.
 - UniFi keys without the `x_` prefix rely on the exact-name list.
 - Bare `password` or `key` lines inside Cisco banners can be over-redacted.
+
+## 2026-12-05 - Landing page discovery metadata
+
+- The landing page declares one canonical URL. Robots points to the sitemap,
+  and the head links to the plain-text project guide.
+- FAQ answers appear in the existing page sections and in the JSON-LD graph.
+  Social cards reuse the repository banner via a pinned public image URL.

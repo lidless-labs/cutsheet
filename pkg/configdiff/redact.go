@@ -14,7 +14,8 @@ import (
 
 // Credential patterns consume the command and any type qualifiers. The next
 // token holds the credential. Quoted values can contain spaces and escapes.
-const credentialWord = `(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^\s;]+)`
+const quotedCredential = `(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')`
+const credentialWord = `(?:` + quotedCredential + `|[^\s;]+)`
 
 var credentialToken = regexp.MustCompile(`^` + credentialWord)
 var credentialSpace = regexp.MustCompile(`^\s*`)
@@ -26,8 +27,14 @@ type cliCredentialSyntax struct {
 
 var cliCredentialPatterns = []cliCredentialSyntax{
 	{regexp.MustCompile(`(?i)^(?:no\s+)?(?:enable\s+(?:secret|password)(?:\s+level\s+\d+)?|username\s+` + credentialWord + `(?:\s+privilege\s+\d+)?\s+(?:secret|password)|password|key-string|key|neighbor\s+\S+\s+password|(?:tacacs-server|radius-server)\s+.*?\bkey|crypto\s+isakmp\s+key)\s+`), []string{"0", "5", "6", "7", "8", "9"}},
+	{regexp.MustCompile(`(?i)^(?:no\s+)?(?:ntp\s+authentication-key\s+\d+\s+md5|ip\s+ospf\s+(?:message-digest-key\s+\d+\s+md5|authentication-key)|standby\s+\d+\s+authentication\s+md5\s+key-string|wpa-psk\s+ascii|ppp\s+chap\s+password)\s+`), []string{"0", "6", "7"}},
+	{regexp.MustCompile(`(?i)^(?:no\s+)?(?:vrrp\s+\d+\s+authentication\s+text|ip\s+nhrp\s+authentication|passwd)\s+`), nil},
+	{regexp.MustCompile(`(?i)^(?:no\s+)?pre-shared-key\s+address\s+\S+\s+key\s+`), []string{"0", "6", "7"}},
 	{regexp.MustCompile(`(?i)^(?:no\s+)?(?:(?:ikev[12]\s+(?:local|remote)-authentication|isakmp)\s+)?pre-shared-key\s+(?:(?:local|remote)\s+)?`), []string{"0", "6", "7", "ascii-text", "hexadecimal"}},
-	{regexp.MustCompile(`(?i)^(?:set|delete)\s+(?:password|passwd|ha-password|psksecret(?:-remote)?|auth-pwd|priv-pwd|private-key|secret|radius-secret|tacacs-secret)\s+`), []string{"enc"}},
+	{regexp.MustCompile(`(?i)^(?:set|delete)\s+(?:password|passwd|ha-password|psksecret(?:-remote)?|auth-pwd|priv-pwd|private-key|secret|radius-secret|tacacs-secret|passphrase|sae-password|authentication-key|key-string)\s+`), []string{"enc"}},
+	{regexp.MustCompile(`(?i)^(?:set|delete)\s+system\s+ntp\s+authentication-key\s+\d+(?:\s+type\s+\S+)?(?:\s+value(?:\s+|$)|$)`), nil},
+	{regexp.MustCompile(`(?i)^(?:set|delete)\s+protocols\s+ospf\s+area\s+\S+\s+interface\s+\S+\s+authentication\s+md5\s+\d+\s+key\s+`), nil},
+	{regexp.MustCompile(`(?i)^(?:set|delete)\s+(?:interfaces\s+ethernet\s+\S+\s+pppoe\s+\d+|vpn\s+l2tp\s+remote-access\s+authentication\s+local-users\s+username\s+` + credentialWord + `|service\s+dns\s+dynamic\s+interface\s+\S+\s+service\s+` + credentialWord + `)\s+password\s+`), nil},
 	{regexp.MustCompile(`(?i)^(?:set|delete)\s+.*?\s+pre-shared-key\s+`), []string{"ascii-text", "hexadecimal", "key"}},
 	{regexp.MustCompile(`(?i)^(?:(?:set|delete)\s+.*?\s+)?(?:encrypted-password|plaintext-password|plain-text-password|authentication-key|pre-shared-secret|preshared-key|passphrase|phash|bind-password|snmp-community-string|authpwd|privpwd)\s+`), nil},
 	{regexp.MustCompile(`(?i)^(?:(?:set|delete)\s+(?:(?:shared|vsys\s+\S+)\s+server-profile\s+|system\s+(?:radius-server|tacplus-server|accounting\s+destination\s+radius\s+server)\s+).+?\s+)?secret\s+`), nil},
@@ -37,11 +44,15 @@ var cliCredentialPatterns = []cliCredentialSyntax{
 	{regexp.MustCompile(`(?i)^(?:no\s+)?(?:snmp-server\s+community|(?:set|delete)\s+(?:service\s+)?snmp\s+community)\s+`), nil},
 }
 
+var nonCredentialCommand = regexp.MustCompile(`(?i)^(?:no\s+)?(?:password\s+(?:encryption\s+aes|strength-check)\s*$|key\s+chain\s+\S)`)
+var junosSecretData = regexp.MustCompile(`(?:^|\s)(` + quotedCredential + `)\s*;?\s*## SECRET-DATA\s*$`)
+var junosCommunityBlock = regexp.MustCompile(`(?i)^community\s+(` + credentialWord + `)\s+\{\s*$`)
+
 var snmpHost = regexp.MustCompile(`(?i)^(?:no\s+)?snmp-server\s+host\s+\S+\s+(?:(?:traps|informs)\s+)?(?:version\s+[12]c?\s+)?`)
 var snmpUser = regexp.MustCompile(`(?i)^(?:no\s+)?snmp-server\s+user\s+`)
 var snmpUserKey = regexp.MustCompile(`(?i)(?:^|\s)(?:auth\s+(?:md5|sha(?:-?(?:1|224|256|384|512))?)|priv\s+(?:(?:aes(?:-\d+)?|des|3des)(?:\s+(?:128|192|256))?))\s+`)
 
-var mikrotikCommand = regexp.MustCompile(`^\s*/?[-\w/]+(?:\s+[-\w/]+)*\s+(?:add|set)\s+`)
+var mikrotikCommand = regexp.MustCompile(`^(?:add\s+|set\s+\[\s*|(?:/?[-\w/]+\s+)+(?:add|set)\s+)`)
 var mikrotikArgument = regexp.MustCompile(`(?i)([a-z][a-z0-9_-]*)=(` + credentialWord + `)|` + credentialWord)
 var jsonCredential = regexp.MustCompile(`"([a-zA-Z0-9_-]+)"\s*:\s*("(?:[^"\\]|\\.)*"|[0-9]+|true|false)`)
 var controllerLeaf = regexp.MustCompile(`(?s)^(\S[^\n]*?)[ \t]+=[ \t](.*)$`)
@@ -70,6 +81,14 @@ func redactCredentialLine(line string) string {
 }
 
 func redactCredentialCommand(line string) string {
+	if nonCredentialCommand.MatchString(line) {
+		return line
+	}
+	for _, pattern := range []*regexp.Regexp{junosSecretData, junosCommunityBlock} {
+		if match := pattern.FindStringSubmatchIndex(line); match != nil {
+			return line[:match[2]] + maskCredential(line[match[2]:match[3]]) + line[match[3]:]
+		}
+	}
 	for _, syntax := range cliCredentialPatterns {
 		if prefix := syntax.prefix.FindString(line); prefix != "" {
 			return redactAfter(line, len(prefix), syntax.types)
@@ -90,9 +109,9 @@ func redactCredentialCommand(line string) string {
 		return redactAssignedCredentials(line, len(prefix), mikrotikArgument, isMikrotikCredential)
 	}
 	if match := controllerLeaf.FindStringSubmatchIndex(line); match != nil {
-		path := line[match[2]:match[3]]
+		path := strings.ToLower(line[match[2]:match[3]])
 		key := path[strings.LastIndex(path, ".")+1:]
-		if isControllerCredential(key) {
+		if isControllerCredential(key) || path == "setting[snmp].community" || path == "setting.snmp.community" {
 			return line[:match[4]] + credentialTokenFor(line[match[4]:match[5]])
 		}
 	}
@@ -158,7 +177,8 @@ func redactAssignedCredentials(line string, pos int, pattern *regexp.Regexp, sen
 
 func isMikrotikCredential(name string) bool {
 	switch strings.ToLower(name) {
-	case "password", "secret", "wpa-pre-shared-key", "wpa2-pre-shared-key", "wpa3-pre-shared-key", "passphrase":
+	case "password", "secret", "wpa-pre-shared-key", "wpa2-pre-shared-key", "wpa3-pre-shared-key", "passphrase",
+		"private-key", "preshared-key", "authentication-password", "encryption-password", "tcp-md5-key", "ipsec-secret":
 		return true
 	}
 	return false
@@ -166,6 +186,9 @@ func isMikrotikCredential(name string) bool {
 
 func isControllerCredential(name string) bool {
 	key := strings.ToLower(name)
+	if key == "x_shadow" {
+		return true
+	}
 	key = strings.TrimPrefix(key, "x_")
 	switch key {
 	case "password", "passwd", "passphrase", "psk", "secret", "iapp_key", "private_key", "wep_key0", "wep_key1", "wep_key2", "wep_key3":
@@ -250,8 +273,17 @@ func redactAnalysis(analysis *Analysis, before, after parsedConfig) {
 }
 
 var fortiSNMPName = regexp.MustCompile(`(?i)^set\s+name\s+`)
+var unifiSettingCommunity = regexp.MustCompile(`^(setting\.\d+)\.community = `)
 
 func redactBlockLine(parser string, block configBlock, line string) string {
+	if parser == "unifi-json" {
+		// The flattened export uses array indices. The sibling key identifies
+		// which entry holds the SNMP settings.
+		if match := unifiSettingCommunity.FindStringSubmatchIndex(line); match != nil &&
+			slices.Contains(block.Lines, line[match[2]:match[3]]+".key = snmp") {
+			return line[:match[1]] + credentialTokenFor(line[match[1]:])
+		}
+	}
 	if parser == "eero-json" {
 		if path, raw, ok := strings.Cut(line, " = "); ok && eeroSensitivePath(path) {
 			var value any

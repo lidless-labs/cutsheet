@@ -93,6 +93,112 @@ func TestReportsRedactCredentials(t *testing.T) {
 	}
 }
 
+func TestReportsRedactVendorCredentials(t *testing.T) {
+	const old = "OLDfixtureValue"
+	const rotated = "ROTATEDfixtureValue"
+	tests := []struct {
+		vendor, config string
+	}{
+		{"cisco-ios", `ntp authentication-key 1 md5 VALUE 7
+interface GigabitEthernet0/1
+ ip ospf message-digest-key 1 md5 VALUE
+ ip ospf authentication-key VALUE
+ standby 1 authentication md5 key-string VALUE
+ vrrp 1 authentication text VALUE
+ wpa-psk ascii 0 VALUE
+ ppp chap password 0 VALUE
+ ip nhrp authentication VALUE
+key chain KC1
+pre-shared-key address 192.0.2.8 key VALUE
+passwd VALUE encrypted`},
+		{"junos", `set system ntp authentication-key 1 type md5 value "VALUE"
+set protocols ospf area 0.0.0.0 interface ge-0/0/0.0 authentication md5 1 key "VALUE"
+system {
+ radius-server {
+  192.0.2.3 secret "VALUE"; ## SECRET-DATA
+ }
+}
+authentication-key "VALUE"; ## SECRET-DATA
+snmp {
+ community VALUE {
+  authorization read-only;
+ }
+}`},
+		{"fortios", `config wireless-controller vap
+ edit demo
+  set passphrase ENC VALUE
+  set sae-password ENC VALUE
+  set authentication-key ENC VALUE
+  set key-string ENC VALUE
+ next
+end
+set authentication-key ENC VALUE`},
+		{"edgeos", `set interfaces ethernet eth0 pppoe 0 password VALUE
+set vpn l2tp remote-access authentication local-users username u1 password VALUE
+set service dns dynamic interface eth0 service dyndns password VALUE`},
+		{"generic", `/user
+add name=demo password=VALUE
+/ip ipsec identity
+add secret="VALUE" peer=demo
+/interface wireless
+set [ find default-name=wlan1 ] wpa2-pre-shared-key=VALUE`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.vendor, func(t *testing.T) {
+			dir := t.TempDir()
+			opts := Options{
+				BeforePath: filepath.Join(dir, "before.cfg"),
+				AfterPath:  filepath.Join(dir, "after.cfg"),
+				OutDir:     filepath.Join(dir, "reports"),
+				Vendor:     tt.vendor,
+			}
+			for path, value := range map[string]string{opts.BeforePath: old, opts.AfterPath: rotated} {
+				config := strings.ReplaceAll(tt.config, "VALUE", value)
+				if err := os.WriteFile(path, []byte(config), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			result, err := Explain(opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			encoded, err := json.Marshal(result.Analysis)
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertNoFixture := func(name, output string) {
+				t.Helper()
+				for _, value := range []string{old, rotated} {
+					if strings.Contains(strings.ToLower(output), strings.ToLower(value)) {
+						t.Errorf("%s leaked %q", name, value)
+					}
+				}
+			}
+			assertNoFixture("marshaled Analysis", string(encoded))
+			for _, name := range []string{"report.html", "change-summary.md", "risk-analysis.md", "touched-objects.md", "rollback-plan.md", "validation-plan.md", "operator-checklist.md", "stakeholder-brief.md"} {
+				data, err := os.ReadFile(filepath.Join(opts.OutDir, name))
+				if err != nil {
+					t.Fatal(err)
+				}
+				assertNoFixture(name, string(data))
+			}
+		})
+	}
+}
+
+func TestAnalyzeContentPreservesKeyChainID(t *testing.T) {
+	const line = "key chain KC1"
+	analysis, err := AnalyzeContent("", line, "cisco-ios")
+	if err != nil {
+		t.Fatal(err)
+	}
+	changes := analysis.BlockChanges
+	if len(changes) != 1 || changes[0].ID != "line:key-chain-kc1" ||
+		strings.Join(changes[0].AfterLines, "") != line {
+		t.Errorf("key chain name or ID was changed: %+v", changes)
+	}
+}
+
 func TestPolicyMatchesCredentialBeforeRedactingEvidence(t *testing.T) {
 	const fixture = "example-forbidden"
 	line := "set system login user admin authentication plaintext-password " + fixture
@@ -181,6 +287,40 @@ func TestRedactCredentialLine(t *testing.T) {
 		{"UniFi password", "wlanconf[demo].x_password = ", quoted, ""},
 		{"UniFi RADIUS secret", "wlanconf[demo].x_radius_secret = ", quoted, ""},
 		{"UniFi nested PSK", "networkconf[demo].x_site_to_site_psk = ", quoted, ""},
+		{"IOS NTP", "ntp authentication-key 1 md5 ", fixture, " 7"},
+		{"IOS OSPF MD5", "ip ospf message-digest-key 1 md5 ", fixture, ""},
+		{"IOS OSPF simple", "ip ospf authentication-key ", fixture, ""},
+		{"IOS HSRP", "standby 1 authentication md5 key-string ", fixture, ""},
+		{"IOS VRRP", "vrrp 1 authentication text ", fixture, ""},
+		{"IOS WPA", "wpa-psk ascii 0 ", fixture, ""},
+		{"IOS crypto keyring", "pre-shared-key address 192.0.2.8 key ", fixture, ""},
+		{"IOS PPP CHAP", "ppp chap password 0 ", fixture, ""},
+		{"IOS NHRP", "ip nhrp authentication ", fixture, ""},
+		{"ASA passwd", "passwd ", fixture, " encrypted"},
+		{"Junos NTP", `set system ntp authentication-key 1 type md5 value "`, fixture, `"`},
+		{"Junos OSPF MD5", `set protocols ospf area 0.0.0.0 interface ge-0/0/0.0 authentication md5 1 key "`, fixture, `"`},
+		{"FortiOS ENC passphrase", "set passphrase ENC ", fixture, ""},
+		{"FortiOS ENC SAE", "set sae-password ENC ", fixture, ""},
+		{"FortiOS ENC auth key", "set authentication-key ENC ", fixture, ""},
+		{"FortiOS ENC key string", "set key-string ENC ", fixture, ""},
+		{"EdgeOS PPPoE password", "set interfaces ethernet eth0 pppoe 0 password ", fixture, ""},
+		{"EdgeOS L2TP password", "set vpn l2tp remote-access authentication local-users username u1 password ", fixture, ""},
+		{"EdgeOS dynamic DNS password", "set service dns dynamic interface eth0 service dyndns password ", fixture, ""},
+		{"MikroTik bare add", "add name=demo password=", fixture, " group=read"},
+		{"MikroTik bare quoted secret", `add secret="`, quoted, `" peer=demo`},
+		{"MikroTik bare set", "set [ find default-name=wlan1 ] wpa2-pre-shared-key=", fixture, ""},
+		{"MikroTik private key", "add private-key=", fixture, ""},
+		{"MikroTik preshared key", "add preshared-key=", fixture, ""},
+		{"MikroTik auth password", "add authentication-password=", fixture, ""},
+		{"MikroTik encryption password", "add encryption-password=", fixture, ""},
+		{"MikroTik TCP MD5", "add tcp-md5-key=", fixture, ""},
+		{"MikroTik IPsec", "add ipsec-secret=", fixture, ""},
+		{"Junos brace RADIUS", `192.0.2.3 secret "`, fixture, `"; ## SECRET-DATA`},
+		{"Junos brace authentication", `authentication-key "`, fixture, `"; ## SECRET-DATA`},
+		{"Junos other marked value", `unrecognized "`, quoted, `"; ## SECRET-DATA`},
+		{"Junos brace SNMP", "community ", fixture, " {"},
+		{"UniFi shadow hash", "admin[demo].x_shadow = ", fixture, ""},
+		{"UniFi SNMP community", "setting[snmp].community = ", fixture, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -198,6 +338,12 @@ func TestRedactCredentialLine(t *testing.T) {
 		"set system root-authentication plain-text-password", "set mgt-config users demo permissions role-based superuser",
 		"wlanconf[demo].x_passphrase_changed = true", "wlanconf[demo].x_radius_ip = 192.0.2.1",
 		`description "Use password=example-doc in this example"`,
+		"password encryption aes", "password strength-check", "key chain KC1",
+		"set system ntp authentication-key 1 type md5",
+		`set interfaces ethernet eth0 description "this mentions password example-doc"`,
+		`set interfaces ethernet eth0 description "password=example-doc"`,
+		"setting[other].community = example-doc",
+		"unrecognized no-quoted-value; ## SECRET-DATA",
 	} {
 		if got := redactCredentialLine(line); got != line {
 			t.Errorf("redacted non-credential line %q as %q", line, got)
@@ -211,6 +357,7 @@ func TestAnalyzeContentRedactsControllerCredentials(t *testing.T) {
 		vendor, config string
 	}{
 		{"unifi", `{"wlanconf":[{"name":"example = other","x_passphrase":"` + fixture + `\nline two"}]}`},
+		{"unifi", `{"admin":[{"name":"demo","x_shadow":"` + fixture + `"}],"setting":[{"key":"snmp","community":"` + fixture + `"}]}`},
 		{"eero", `{"network":{"password":"` + fixture + `","guest_network":{"password":["` + fixture + `",null]}},"profiles":[{"password":"` + fixture + `"}]}`},
 		{"fortios", "config system snmp community\n edit 1\n  set name " + fixture + "\n next\nend\n"},
 	}
@@ -225,7 +372,7 @@ func TestAnalyzeContentRedactsControllerCredentials(t *testing.T) {
 				t.Fatal(err)
 			}
 			value := fixture
-			if tt.vendor == "unifi" {
+			if strings.Contains(tt.config, "x_passphrase") {
 				value += "\nline two"
 			}
 			if strings.Contains(string(data), fixture) || !strings.Contains(string(data), strings.Trim(testCredentialToken(value), "<>")) {

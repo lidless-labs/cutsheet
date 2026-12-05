@@ -439,12 +439,14 @@ func TestStaleCursorRemovedOnMismatch(t *testing.T) {
 	}
 	// Stale cursor naming a commit that is not last-processed-compatible:
 	// point at a fake hash while HEAD content is already processed. Recovery
-	// must not leave the stale file ignored forever.
-	if err := s.writeCursor("gw1", processingCursor{LastProcessedCommit: "0" + first.CommitHash[1:]}); err != nil {
-		// If hash tweak collided, force a clearly unknown hash.
-		if err := s.writeCursor("gw1", processingCursor{LastProcessedCommit: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}); err != nil {
-			t.Fatalf("write stale cursor: %v", err)
-		}
+	// must not leave the stale file ignored forever. Change the first hex
+	// digit so the fake hash never equals the real one.
+	fake := "0" + first.CommitHash[1:]
+	if first.CommitHash[0] == '0' {
+		fake = "1" + first.CommitHash[1:]
+	}
+	if err := s.writeCursor("gw1", processingCursor{LastProcessedCommit: fake}); err != nil {
+		t.Fatalf("write stale cursor: %v", err)
 	}
 
 	retry, err := s.Save("gw1", content)

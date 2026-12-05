@@ -70,6 +70,10 @@ type SnapshotStore struct {
 	mu   sync.Mutex
 	dir  string
 	repo *git.Repository
+
+	observedHead     plumbing.Hash
+	latestCommits    map[string]string
+	commitsSincePack int
 }
 
 // Open opens the snapshot repository at dir, initializing a plain repository
@@ -85,7 +89,7 @@ func Open(dir string) (*SnapshotStore, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open snapshot repo %s: %w", dir, err)
 	}
-	return &SnapshotStore{dir: dir, repo: repo}, nil
+	return &SnapshotStore{dir: dir, repo: repo, latestCommits: make(map[string]string)}, nil
 }
 
 // Save records content as the latest snapshot for deviceID. New or changed
@@ -141,6 +145,10 @@ func (s *SnapshotStore) Save(deviceID string, content []byte) (SaveResult, error
 	if err != nil {
 		return SaveResult{}, fmt.Errorf("commit snapshot for %s: %w", deviceID, err)
 	}
+
+	s.observedHead = hash
+	s.cacheLatestCommit(path, hash, hash, plumbing.ComputeHash(plumbing.BlobObject, content))
+	s.maybePack()
 
 	return s.resultFromBaseline(deviceID, hash.String(), baseline)
 }
@@ -446,7 +454,7 @@ func (s *SnapshotStore) writeCursor(deviceID string, cur processingCursor) error
 // writeFileAtomic publishes data at path via temp+rename with the given mode.
 func writeFileAtomic(path string, data []byte, mode os.FileMode) error {
 	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".processing-cursor-*.tmp")
+	tmp, err := os.CreateTemp(dir, filepath.Base(path)+"-*.tmp")
 	if err != nil {
 		return err
 	}
@@ -522,7 +530,7 @@ func validateDeviceID(deviceID string) error {
 // headFileContent returns the content of path in the HEAD commit, with exists
 // reporting whether the file (or HEAD itself) is present.
 func (s *SnapshotStore) headFileContent(path string) ([]byte, bool, error) {
-	head, err := s.repo.Head()
+	head, err := s.snapshotHead()
 	if errors.Is(err, plumbing.ErrReferenceNotFound) {
 		return nil, false, nil // empty repository
 	}
@@ -554,25 +562,4 @@ func fileContent(commit *object.Commit, path string) ([]byte, bool, error) {
 		return nil, false, err
 	}
 	return content, true, nil
-}
-
-// lastCommitFor returns the hash of the most recent commit that touched path,
-// or "" if no commit has.
-func (s *SnapshotStore) lastCommitFor(path string) (string, error) {
-	iter, err := s.repo.Log(&git.LogOptions{FileName: &path})
-	if errors.Is(err, plumbing.ErrReferenceNotFound) {
-		return "", nil // empty repository
-	}
-	if err != nil {
-		return "", err
-	}
-	defer iter.Close()
-	commit, err := iter.Next()
-	if errors.Is(err, io.EOF) {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	return commit.Hash.String(), nil
 }

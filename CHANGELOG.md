@@ -6,6 +6,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Performance
+
+- Cache each device's latest snapshot commit and pack loose Git objects every
+  500 snapshot commits. In a 50-device, 10,000-commit benchmark, steady-state
+  unchanged polls fell from a median of 12.1 seconds to about 0.13 milliseconds.
+
 ### Security
 
 - Updated the Go toolchain to 1.26.11 and its dependencies, scheduled vulnerability checks, ran tests under the race detector, and hardened the container runtime.

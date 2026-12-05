@@ -151,7 +151,7 @@ func (s *Server) handleDeviceCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	d = deviceconfig.ApplyDefaults(d)
 
-	if err := s.validateDevice(d); err != nil {
+	if err := s.validateDevice(d, true); err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}
@@ -236,7 +236,10 @@ func (s *Server) handleDevicePatch(w http.ResponseWriter, r *http.Request) {
 		d.CollectorConfig = merged
 	}
 
-	if err := s.validateDevice(d); err != nil {
+	// A file device created by the CLI or demo keeps its stored path on a
+	// metadata-only PATCH, so only a new or retyped config needs the root.
+	configChanged := req.CollectorConfig != nil || oldType != d.CollectorType
+	if err := s.validateDevice(d, configChanged); err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}
@@ -338,11 +341,11 @@ func mergeRedactedSecrets(oldType, newType, newConfig, oldConfig string) (string
 	return string(out), nil
 }
 
-func (s *Server) validateDevice(d store.Device) error {
+func (s *Server) validateDevice(d store.Device, checkFileConfig bool) error {
 	if err := deviceconfig.Validate(d); err != nil {
 		return err
 	}
-	if d.CollectorType == "file" {
+	if checkFileConfig && d.CollectorType == "file" {
 		return collector.ValidateFileConfig([]byte(d.CollectorConfig), s.cfg.FileCollectorRoot)
 	}
 	return nil

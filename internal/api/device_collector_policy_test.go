@@ -82,9 +82,26 @@ func TestAPIRejectsFileDeviceWritesWithoutRoot(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	t.Run("update", func(t *testing.T) {
-		wantErrorCode(t, do(t, h, http.MethodPatch, "/api/v1/devices/existing", `{"name":"Renamed"}`), http.StatusBadRequest, "bad_request")
+	t.Run("update config", func(t *testing.T) {
+		wantErrorCode(t, do(t, h, http.MethodPatch, "/api/v1/devices/existing", `{"collector_config":{"path":"gw2.cfg"}}`), http.StatusBadRequest, "bad_request")
 	})
+	// Devices seeded by the CLI or demo keep their path, so metadata edits
+	// such as renaming or disabling stay available without a root.
+	t.Run("update metadata", func(t *testing.T) {
+		wantStatus(t, do(t, h, http.MethodPatch, "/api/v1/devices/existing", `{"name":"Renamed","enabled":false}`), http.StatusOK)
+	})
+}
+
+func TestDevicePatchSSHCommandRequiresCredential(t *testing.T) {
+	box := secrets.New([32]byte{})
+	h, _ := newTestServer(t, func(c *Config) { c.Secrets = box })
+	const target = `"host":"192.0.2.10","username":"operator","insecure_ignore_host_key":true`
+	rec := do(t, h, http.MethodPost, "/api/v1/devices", `{"id":"gateway","collector_type":"ssh","collector_config":{`+target+`,"password":"original","command":"show running-config"}}`)
+	wantStatus(t, rec, http.StatusCreated)
+	rec = do(t, h, http.MethodPatch, "/api/v1/devices/gateway", `{"collector_config":{`+target+`,"password":"***","command":"show tech-support"}}`)
+	wantErrorCode(t, rec, http.StatusBadRequest, "bad_request")
+	rec = do(t, h, http.MethodPatch, "/api/v1/devices/gateway", `{"collector_config":{`+target+`,"password":"***","command":"show running-config"}}`)
+	wantStatus(t, rec, http.StatusOK)
 }
 
 func TestAPIFileCollectorRoot(t *testing.T) {

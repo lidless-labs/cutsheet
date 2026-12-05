@@ -80,8 +80,11 @@ func SameTarget(collectorType string, before, after []byte) bool {
 	}
 	switch old := old.(type) {
 	case *sshCollector:
+		// The command is part of the target: a stored credential must not
+		// run a different command on the device.
 		a, b := old.cfg, next.(*sshCollector).cfg
-		return a.Host == b.Host && a.Port == b.Port && a.Username == b.Username &&
+		return old.command == next.(*sshCollector).command &&
+			a.Host == b.Host && a.Port == b.Port && a.Username == b.Username &&
 			a.HostKey == b.HostKey && a.InsecureIgnoreHostKey == b.InsecureIgnoreHostKey
 	case *unifiCollector:
 		a, b := old.cfg, next.(*unifiCollector).cfg

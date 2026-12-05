@@ -796,6 +796,9 @@ Running log of decisions, deviations, and tradeoffs not captured in the spec
   loopback address and adds no forwarding headers is indistinguishable from
   a local client. nginx with a bare `proxy_pass http://127.0.0.1:8633;` does
   this.
+- Development from another machine (for example `npm run dev -- --host` opened
+  from a LAN address) sends a non-loopback Host, so first-run access is
+  refused. Create a token for that setup.
   `SECURITY.md` tells operators to create a token before using any proxy.
 - Device create and update bodies must be `application/json`, at most 1 MiB,
   and exactly one JSON value. The whole body is read before decoding, so the

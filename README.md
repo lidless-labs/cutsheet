@@ -102,7 +102,7 @@ See [the parser reference](docs/parsers.md) for extraction coverage, risk rules,
 
 Use device accounts restricted to read-only access and pin the SSH host key for each device. Cutsheet encrypts collector passwords, SSH private keys, and eero session tokens before saving device records. Set `CUTSHEET_SECRET_KEY` to provide a 32-byte key encoded as 64 hex characters. Otherwise Cutsheet generates an owner-only `secret.key` in the data directory. Treat snapshots and reports as sensitive because device configs can contain secrets.
 
-The native server binds to loopback by default. Protected API routes accept tokenless requests from loopback while zero tokens exist. Create a bearer token with `cutsheet token create --data-dir ./data --name web-ui` and enter it in **Settings**. The server stores token hashes, and the CLI provides `token list` and `token rm` for managing them. See [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
+The native server binds to loopback by default. While zero tokens exist, protected API routes accept tokenless requests only from a local browser or client: the connection must come from loopback with a `localhost` or loopback-IP Host, no proxy forwarding headers, and no cross-site Origin. [SECURITY.md](SECURITY.md) lists the exact checks. Create a bearer token with `cutsheet token create --data-dir ./data --name web-ui` and enter it in **Settings**. The server stores token hashes, and the CLI provides `token list` and `token rm` for managing them. See [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
 
 ## Development
 

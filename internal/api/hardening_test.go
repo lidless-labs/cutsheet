@@ -44,6 +44,8 @@ func TestFirstRunRequestChecks(t *testing.T) {
 		{name: "extra port segment", host: "127.0.0.1:8633:extra", wantHint: "localhost Host"},
 		{name: "non-numeric port", host: "127.0.0.1:evil.example", wantHint: "localhost Host"},
 		{name: "localhost-prefixed name", host: "localhost.evil.example:8633", wantHint: "localhost Host"},
+		{name: "port zero", host: "localhost:0", wantHint: "localhost Host"},
+		{name: "port out of range", host: "localhost:65536", wantHint: "localhost Host"},
 		{name: "cross-site fetch metadata", host: localHost, headers: http.Header{"Sec-Fetch-Site": {"cross-site"}}, wantHint: "cross-site"},
 		{name: "same-origin fetch metadata", host: localHost, headers: http.Header{"Sec-Fetch-Site": {"same-origin"}, "Origin": {"http://localhost:8633"}}},
 		// npm run dev: the Vite proxy keeps the browser's Host (changeOrigin
@@ -86,6 +88,7 @@ func TestBearerAccessBypassesFirstRunChecks(t *testing.T) {
 		r.Host = "server.example:8633"
 		r.Header.Set("Forwarded", "for=192.0.2.7")
 		r.Header.Set("Origin", "https://client.example")
+		r.Header.Set("Sec-Fetch-Site", "cross-site")
 	})
 	wantStatus(t, rec, http.StatusOK)
 }

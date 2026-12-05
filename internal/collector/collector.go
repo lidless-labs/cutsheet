@@ -285,7 +285,10 @@ func (c *fileCollector) Fetch(ctx context.Context) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		// Open within the root even if a symlink changes after resolution.
+		// Open within the root so a symlink below the root that changes
+		// after resolution cannot escape it. Replacing the root directory
+		// itself needs write access to its parent, which SECURITY.md treats
+		// as out of scope.
 		dir, err := os.OpenRoot(*root)
 		if err != nil {
 			return nil, fmt.Errorf("open file collector root: %w", err)

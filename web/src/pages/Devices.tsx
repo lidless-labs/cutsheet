@@ -10,6 +10,7 @@ import {
   type Device,
 } from "../api";
 import { SeverityBadge } from "../components/SeverityBadge";
+import { withUnmanagedConfig } from "../deviceConfig";
 import { useToast } from "../toast";
 import { timeAgo } from "../util";
 
@@ -21,6 +22,10 @@ const SSH_PRESETS = ["", "edgeos", "vyos", "cisco-ios", "junos", "fortios"];
 
 interface FormState {
   editingId: string | null; // null = add mode
+  // The device's stored collector type and config when editing, so fields the
+  // form has no input for are sent back unchanged.
+  storedType: string;
+  storedConfig: Record<string, unknown>;
   id: string;
   name: string;
   vendor: string;
@@ -53,6 +58,8 @@ interface FormState {
 
 const EMPTY_FORM: FormState = {
   editingId: null,
+  storedType: "",
+  storedConfig: {},
   id: "",
   name: "",
   vendor: "",
@@ -89,6 +96,8 @@ function formFromDevice(d: Device): FormState {
   return {
     ...EMPTY_FORM,
     editingId: d.id,
+    storedType: d.collector_type,
+    storedConfig: cfg,
     id: d.id,
     name: d.name,
     vendor: d.vendor,
@@ -219,6 +228,7 @@ export default function Devices() {
     const req = form.editingId
       ? apiPatch<Device>(`/devices/${form.editingId}`, {
           ...body,
+          collector_config: withUnmanagedConfig(form.storedType, form.collectorType, form.storedConfig, body.collector_config),
           name: form.name,
           vendor: form.vendor,
           address: form.address,

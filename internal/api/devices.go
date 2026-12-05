@@ -227,6 +227,7 @@ func (s *Server) handleDevicePatch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "changing collector type requires a new collector_config and re-entering any credentials")
 		return
 	}
+	storedConfig := d.CollectorConfig
 	if req.CollectorConfig != nil {
 		merged, err := mergeRedactedSecrets(oldType, d.CollectorType, string(req.CollectorConfig), d.CollectorConfig)
 		if err != nil {
@@ -237,8 +238,11 @@ func (s *Server) handleDevicePatch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// A file device created by the CLI or demo keeps its stored path on a
-	// metadata-only PATCH, so only a new or retyped config needs the root.
-	configChanged := req.CollectorConfig != nil || oldType != d.CollectorType
+	// metadata-only PATCH, so only a new path or a retyped device needs the
+	// root. The web UI sends collector_config on every edit, so compare the
+	// path instead of checking whether a config was sent.
+	configChanged := oldType != d.CollectorType ||
+		(req.CollectorConfig != nil && !collector.SameTarget(d.CollectorType, []byte(storedConfig), []byte(d.CollectorConfig)))
 	if err := s.validateDevice(&d, configChanged); err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return

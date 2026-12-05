@@ -90,6 +90,11 @@ func TestAPIRejectsFileDeviceWritesWithoutRoot(t *testing.T) {
 	t.Run("update metadata", func(t *testing.T) {
 		wantStatus(t, do(t, h, http.MethodPatch, "/api/v1/devices/existing", `{"name":"Renamed","enabled":false}`), http.StatusOK)
 	})
+	// The web UI's edit form always sends collector_type and collector_config.
+	t.Run("update metadata with unchanged config", func(t *testing.T) {
+		body := `{"name":"Renamed again","collector_type":"file","collector_config":{"path":"gw1.cfg"},"poll_interval_seconds":900}`
+		wantStatus(t, do(t, h, http.MethodPatch, "/api/v1/devices/existing", body), http.StatusOK)
+	})
 }
 
 func TestDevicePatchSSHCommandRequiresCredential(t *testing.T) {

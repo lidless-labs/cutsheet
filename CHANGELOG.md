@@ -27,6 +27,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Require a configured root for file device writes through the API and confine file collection to that root when enabled.
 - Reject collector reads and configs larger than 32 MiB.
 - Create new data directories and SQLite databases with owner-only permissions.
+  Existing installs keep their current modes. Run `chmod 700` on the data
+  directory and `chmod 600` on `cutsheet.db*` to match.
+- The device edit form now sends back stored collector settings it has no
+  field for, such as `unifi_os`, instead of dropping them.
 
 ### Added
 

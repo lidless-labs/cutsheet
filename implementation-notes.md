@@ -842,7 +842,15 @@ Running log of decisions, deviations, and tradeoffs not captured in the spec
   Every path failure returns one generic error, so callers cannot probe which
   server paths exist.
 - File devices seeded by the CLI or `cutsheet demo` keep working without a
-  root, and a metadata-only PATCH (rename, disable) on them is allowed.
+  root. A PATCH that leaves the stored path unchanged is allowed, including
+  the web UI's edit form, which always sends `collector_config`.
+- The edit form sends back stored config keys it has no input for
+  (`web/src/deviceConfig.ts`). Dropping `unifi_os` used to switch a UniFi
+  device's login style silently, and under the same-target rule it would now
+  fail with a credential prompt.
+- New data directories are 0700 and new databases 0600. Existing ones keep
+  their modes, since tightening them on startup could break a backup user
+  that reads the directory.
 - `Fetch` opens files through `os.OpenRoot` and checks the opened file is a
   regular file, so a symlink or FIFO swapped in after the path check fails
   closed.

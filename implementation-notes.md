@@ -500,9 +500,9 @@ Running log of decisions, deviations, and tradeoffs not captured in the spec
   profiles/reservations remain block changes only. Unsupported requested rule
   families - default route, VLAN, switching, VPN, AAA, and full ACL policy -
   are not represented in the eero snapshot.
-- Parser evidence redacts fields ending in `.password` with a stable SHA-256
-  fingerprint prefix, so password changes are visible in diffs without raw
-  WiFi secrets appearing in reports.
+- The parser originally redacted evidence fields ending in `.password`.
+  The 2026-12-05 output-boundary credential redaction entry below supersedes
+  that behavior.
 
 ## 2026-07-09 - eero risk rules
 
@@ -857,3 +857,28 @@ Running log of decisions, deviations, and tradeoffs not captured in the spec
 - `Fetch` opens files through `os.OpenRoot` with `O_NONBLOCK` and checks the
   opened file is a regular file, so a symlink or FIFO swapped in after the path
   check fails closed instead of blocking the poll.
+
+## 2026-12-05 - Output-boundary credential redaction (#59)
+
+- After parsing, analysis, and policy evaluation, redaction processes every
+  string in `Analysis` and the policy results. Policy evidence uses the
+  detected parser's rules.
+- Redaction uses best-effort pattern matching over known credential syntax.
+  Every CLI credential pattern that reads a value after a keyword preserves a
+  one- or two-digit type or an `encrypted`, `clear`, or `hex` qualifier when
+  another value follows it.
+- Credential fingerprints use a prefix of an unkeyed SHA-256 hash. Someone
+  can match guessable credentials such as the SNMP community `public` by
+  hashing candidates.
+- Snapshots stay raw. Existing reports and database rows keep their original
+  contents.
+- Junos brace syntax `community NAME {` is also masked under
+  `policy-options`.
+- Junos and PAN-OS descriptions beginning with `$9$` and `-AQ==` respectively
+  are masked.
+- MikroTik values split mid-token by a `\` line wrap and FortiOS multiline PEM
+  `private-key` bodies can expose credential material.
+- FortiOS `set <attribute> ENC <value>`, quoted Junos `$9$`-style values,
+  and PAN-OS tokens beginning with `-AQ==` are redacted by their format.
+- UniFi keys without the `x_` prefix rely on the exact-name list.
+- Bare `password` or `key` lines inside Cisco banners can be over-redacted.

@@ -825,6 +825,7 @@ Running log of decisions, deviations, and tradeoffs not captured in the spec
 - Only one `SnapshotStore` may be open per directory. Packing deletes loose
   objects, and another open handle keeps a cached pack index that does not
   see the new pack. `serve` opens the store once.
+
 ## 2026-12-05 - Device credential target and file collector root (#58)
 
 - A device PATCH may send `***` to keep a stored credential only when the

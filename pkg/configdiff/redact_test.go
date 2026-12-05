@@ -104,11 +104,13 @@ aaa server radius dynamic-author
  client 192.0.2.9 server-key 7 VALUE
  server-key VALUE
 ntp authentication-key 1 md5 VALUE 7
+snmp-server host 192.0.2.6 vrf Mgmt-intf version 2c VALUE
 interface GigabitEthernet0/1
  ip ospf message-digest-key 1 md5 VALUE
  ip ospf authentication-key VALUE
  standby 1 authentication md5 key-string VALUE
  vrrp 1 authentication text VALUE
+ password 3 VALUE
  wpa-psk ascii 0 VALUE
  wpa-psk hex 0 VALUE
  ppp chap password 0 VALUE
@@ -118,6 +120,7 @@ pre-shared-key address 192.0.2.8 key VALUE
 passwd VALUE encrypted`},
 		{"junos", `set system ntp authentication-key 1 type md5 value "VALUE"
 set access radius-server 198.51.100.5 secret "VALUE"
+set access profile P1 radius-server 192.0.2.55 secret "$9$VALUE"
 set system tacplus-server 198.51.100.6 secret "VALUE"
 set protocols ospf area 0.0.0.0 interface ge-0/0/0.0 authentication md5 1 key "VALUE"
 set protocols ospf area 0.0.0.0 interface ge-0/0/0.0 authentication simple-password "VALUE"
@@ -136,6 +139,7 @@ snmp {
 }`},
 		{"fortios", `config wireless-controller vap
  edit demo
+  set secondary-key ENC VALUE
   set passphrase ENC VALUE
   set sae-password ENC VALUE
   set authentication-key ENC VALUE
@@ -144,6 +148,7 @@ snmp {
 end
 set authentication-key ENC VALUE`},
 		{"edgeos", `set interfaces ethernet eth0 pppoe 0 password VALUE
+set interfaces ethernet eth1 vif 201 pppoe 0 password VALUE
 set vpn l2tp remote-access authentication local-users username u1 password VALUE
 set service dns dynamic interface eth0 service dyndns password VALUE`},
 		{"generic", `/user
@@ -455,5 +460,167 @@ func TestEeroNamelessObjectRollbackHasNoCredentialWarning(t *testing.T) {
 		strings.Contains(snippet.ChangeID, "<redacted:") ||
 		strings.Contains(strings.Join(snippet.ExactReapply, "\n"), "<redacted:") {
 		t.Errorf("nameless object looked like a credential: %+v", snippet)
+	}
+}
+
+func TestRedactCredentialPatternsRound3(t *testing.T) {
+	const fixture = "example-rotation-value"
+	tests := []struct {
+		name, parser, prefix, valuePrefix, suffix string
+	}{
+		{"1-neighbor", "", " password 3 ", "", ""},
+		{"1-ospf", "", "ip ospf authentication-key 3 ", "", ""},
+		{"1-ospf-md5", "", "ip ospf message-digest-key 1 md5 3 ", "", ""},
+		{"1-key-string", "", "key-string 3 ", "", ""},
+		{"1-hsrp", "", "standby 1 authentication md5 key-string 3 ", "", ""},
+		{"1-xr-secret", "", "username admin secret 10 ", "$6$", ""},
+		{"1-xr-password", "", " password encrypted ", "", ""},
+		{"1-clear", "", "password clear ", "", ""},
+		{"1-ike-type", "", "ikev1 pre-shared-key 10 ", "", ""},
+		{"2-snmp-vrf", "", "snmp-server host 192.0.2.6 vrf Mgmt-intf version 2c ", "", ""},
+		{"2-snmp-use-vrf", "", "snmp-server host 192.0.2.7 traps version 2c ", "", " use-vrf management"},
+		{"2-remote", "", "authentication remote pre-share key ", "", ""},
+		{"2-local", "", "authentication local pre-share key ", "", ""},
+		{"2-hsrp", "", "standby 1 authentication ", "", ""},
+		{"2-hsrp-text", "", "standby 2 authentication text ", "", ""},
+		{"2-vrrp", "", "vrrp 1 authentication md5 key-string ", "", ""},
+		{"2-glbp-text", "", "glbp 1 authentication text ", "", ""},
+		{"2-glbp-md5", "", "glbp 2 authentication md5 key-string ", "", ""},
+		{"2-child-md5", "", " authentication md5 key-string ", "", ""},
+		{"2-child-text", "", " authentication text ", "", ""},
+		{"2-area", "", "area-password ", "", ""},
+		{"2-domain", "", "domain-password ", "", ""},
+		{"2-isis", "", " isis password ", "", ""},
+		{"2-pap", "", "ppp pap sent-username u1 password 0 ", "", ""},
+		{"2-url", "", " path scp://admin:", "", "@192.0.2.20/backups/"},
+		{"2-wpa", "", " security wpa psk set-key ascii 0 ", "", ""},
+		{"2-ftp", "", "ip ftp password 7 ", "", ""},
+		{"2-http", "", "ip http client password 7 ", "", ""},
+		{"2-l2tp", "", "l2tp tunnel password 7 ", "", ""},
+		{"2-pac", "", " pac key 7 ", "", ""},
+		{"2-virtual", "", "area 0 virtual-link 192.0.2.1 authentication-key ", "", ""},
+		{"2-virtual-md5", "", "area 0 virtual-link 192.0.2.1 message-digest-key 1 md5 ", "", ""},
+		{"2-ipv6-ospf", "", "ipv6 ospf authentication ipsec spi 500 sha1 ", "", ""},
+		{"2-ospfv3", "", "ospfv3 authentication ipsec spi 501 sha1 ", "", ""},
+		{"2-asa-ike", "", "ikev1 pre-shared-key ", "", ""},
+		{"2-asa-snmp", "", "snmp-server host inside 192.0.2.42 community ", "", " version 2c"},
+		{"2-asa-failover", "", "failover key ", "", ""},
+		{"3-key", "fortinet", " set key ENC ", "", ""},
+		{"3-secondary-secret", "fortinet", " set secondary-secret ENC ", "", ""},
+		{"3-tertiary-secret", "fortinet", " set tertiary-secret ENC ", "", ""},
+		{"3-secondary-key", "fortinet", " set secondary-key ENC ", "", ""},
+		{"3-password2", "fortinet", " set password2 ENC ", "", ""},
+		{"3-ddns-password", "fortinet", " set ddns-password ENC ", "", ""},
+		{"3-ddns-key", "fortinet", " set ddns-key ENC ", "", ""},
+		{"3-proxy-password", "fortinet", " set proxy-password ENC ", "", ""},
+		{"3-secret-key", "fortinet", " set secret-key ENC ", "", ""},
+		{"3-api-key", "fortinet", " set api-key ENC ", "", ""},
+		{"3-auth-string", "fortinet", " set auth-string ENC ", "", ""},
+		{"3-auth-password-l1", "fortinet", " set auth-password-l1 ENC ", "", ""},
+		{"3-login-passwd", "fortinet", " set login-passwd ENC ", "", ""},
+		{"3-md5-key", "fortinet", " set md5-key ENC ", "", ""},
+		{"4-radius", "junos", "set access profile P1 radius-server 192.0.2.55 secret \"", "$9$", "\""},
+		{"4-chap", "junos", "set access profile P1 client u4 chap-secret \"", "$9$", "\""},
+		{"4-firewall", "junos", "set access profile P1 client u5 firewall-user password \"", "$9$", "\""},
+		{"4-isis", "junos", "set protocols isis interface ge-0/0/2.0 level 2 hello-authentication-key \"", "$9$", "\""},
+		{"4-remote", "junos", "set snmp v3 usm remote-engine 800005de0300 user u3 privacy-aes128 privacy-key \"", "$9$", "\""},
+		{"4-local-engine", "junos", "set snmp v3 usm local-engine user u3 privacy-aes128 privacy-key \"", "", "\""},
+		{"4-remote-clear", "junos", "set snmp v3 usm remote-engine 800005de0300 user u3 privacy-aes128 privacy-key \"", "", "\""},
+		{"4-ppp-chap", "junos", "set interfaces pp0 unit 0 ppp-options chap default-chap-secret \"", "$9$", "\""},
+		{"4-ppp-pap", "junos", "set interfaces pp0 unit 0 ppp-options pap local-password \"", "$9$", "\""},
+		{"4-ipsec", "junos", "set security ipsec vpn V1 manual authentication algorithm hmac-sha1-96 key ascii-text \"", "$9$", "\""},
+		{"4-hash-1", "junos", "set system login user u1 custom-token \"", "$1$", "\""},
+		{"4-hash-5", "junos", "set system login user u1 custom-token \"", "$5$", "\""},
+		{"4-hash-6", "junos", "set system login user u1 custom-token \"", "$6$", "\""},
+		{"4-brace", "junos", "community ", "", ";"},
+		{"5-vif", "edgeos", "set interfaces ethernet eth1 vif 201 pppoe 0 password ", "", ""},
+		{"5-pppoe", "edgeos", "set interfaces pppoe pppoe0 authentication password ", "", ""},
+		{"5-radius-single", "edgeos", "set system login radius-server 192.0.2.83 secret ", "", ""},
+		{"5-radius-split", "edgeos", "set system login radius server 192.0.2.85 key ", "", ""},
+		{"5-unms", "edgeos", "set service unms connection wss://uisp.example.com:443+", "", "+allowSelfSignedCertificate"},
+		{"5-pptp", "edgeos", "set vpn pptp remote-access authentication local-users username u3 password ", "", ""},
+		{"5-l2tp", "edgeos", "set vpn l2tp remote-access authentication radius-server 192.0.2.81 key ", "", ""},
+		{"5-ospf", "edgeos", "set interfaces ethernet eth2 ip ospf authentication md5 key-id 1 md5-key ", "", ""},
+		{"5-rip", "edgeos", "set interfaces ethernet eth3 ip rip authentication md5 1 password ", "", ""},
+		{"5-vrrp", "edgeos", "set interfaces ethernet eth4 vrrp vrrp-group 1 authentication password ", "", ""},
+		{"5-ha", "edgeos", "set high-availability vrrp group G1 authentication password ", "", ""},
+		{"5-delete", "edgeos", "delete interfaces pppoe pppoe0 authentication password ", "", ""},
+		{"6-wrapped", "generic", "add authentication-types=wpa2-psk mode=dynamic-keys name=prof1 \\\n    supplicant-identity=\"\" wpa2-pre-shared-key=", "", ""},
+		{"6-authentication-key", "generic", "add authentication-key=", "", ""},
+		{"6-auth-key", "generic", "add auth-key=", "", ""},
+		{"6-static-key-0", "generic", "add static-key-0=", "", ""},
+		{"6-management-protection-key", "generic", "add management-protection-key=", "", ""},
+		{"6-event", "generic", "add name=demo on-event=\"/user add name=u1 password=", "", " group=read\""},
+		{"6-event-last", "generic", "add on-event=\"/user set u1 password=", "", "\""},
+		{"6-snmp-explicit", "generic", "/snmp community add name=", "", " addresses=192.0.2.0/24"},
+		{"7-token", "panos", "set shared custom-field ", "-AQ==", ""},
+		{"7-trap", "panos", "set shared log-settings snmptrap S1 version v2c server S2 community ", "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			value := tt.valuePrefix + fixture
+			line := tt.prefix + value + tt.suffix
+			want := tt.prefix + testCredentialToken(value) + tt.suffix
+			lines := strings.Split(line, "\n")
+			for i := range lines {
+				lines[i] = redactBlockLine(tt.parser, configBlock{}, lines[i])
+			}
+			if got := strings.Join(lines, "\n"); got != want {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		})
+	}
+
+	t.Run("2-snmp-bare-priv", func(t *testing.T) {
+		const authValue = "0xAAAA"
+		const privValue = "0xBBBB"
+		const prefix = "snmp-server user admin network-admin auth md5 "
+		const suffix = " localizedkey"
+		line := prefix + authValue + " priv " + privValue + suffix
+		want := prefix + testCredentialToken(authValue) + " priv " + testCredentialToken(privValue) + suffix
+		if got := redactCredentialLine(line); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	})
+
+	for _, tt := range []struct{ name, parser, line string }{
+		{"8-config-key-without-value", "", "key config-key password-encrypt"},
+		{"ntp-key-id", "", "ntp server 192.0.2.9 key 1"},
+		{"ntp-trusted-key", "", "ntp trusted-key 1"},
+		{"service-encryption", "", "service password-encryption"},
+		{"minimum-length", "", "security passwords min-length 12"},
+		{"hostname", "", "hostname password"},
+		{"snmp-v3", "", "snmp-server host 192.0.2.7 version 3 priv demo"},
+		{"fortinet-plain-attribute", "fortinet", "set api-key " + fixture},
+		{"unscoped-enc", "generic", "set secondary-key ENC " + fixture},
+		{"unscoped-hash", "generic", `set custom-token "$9$` + fixture + `"`},
+		{"unscoped-pan-token", "generic", "set custom-token -AQ==" + fixture},
+		{"edgeos-description", "edgeos", `set interfaces ethernet eth0 description "password ` + fixture + `"`},
+		{"edgeos-hostname", "edgeos", "set system host-name password"},
+		{"generic-description", "generic", "description password=" + fixture},
+		{"routeros-comment", "generic", `add comment="example password=` + fixture + `"`},
+		{"routeros-name", "generic", "set [ find default=yes ] name=" + fixture},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := redactBlockLine(tt.parser, configBlock{}, tt.line); got != tt.line {
+				t.Errorf("got %q, want %q", got, tt.line)
+			}
+		})
+	}
+}
+
+func TestPolicyRedactsSNMPHostVRFEvidence(t *testing.T) {
+	const fixture = "example-snmp-value"
+	const prefix = "snmp-server host 192.0.2.6 vrf Mgmt-intf version 2c "
+	result, err := EvaluatePolicy(DesiredStatePolicy{
+		Version:   "v1",
+		Forbidden: PolicyFacts{ManagementServices: []string{"snmp"}},
+	}, PolicyEvaluationInput{CurrentContent: prefix + fixture, Vendor: "cisco-ios"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	findings := result.Current.Findings
+	if len(findings) != 1 || strings.Join(findings[0].Evidence, "") != prefix+testCredentialToken(fixture) {
+		t.Errorf("expected redacted SNMP evidence, got %+v", findings)
 	}
 }

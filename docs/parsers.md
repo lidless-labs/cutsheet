@@ -99,6 +99,11 @@ reports and in analysis JSON, including new SQLite records. For rollback
 snippets with fingerprints, retrieve the original values from the raw Git
 snapshot.
 
+Redaction recognizes the FortiOS `ENC` marker on any `set` attribute, quoted
+Junos values beginning with `$9$`, `$1$`, `$5$`, or `$6$`, and PAN-OS tokens
+beginning with `-AQ==`. UniFi fields without the `x_` prefix use an exact-name
+list. Bare `password` or `key` lines inside Cisco banners can be over-redacted.
+
 ## Current Limitations
 
 - Cisco IOS/IOS XE support is an initial deterministic parser path built on

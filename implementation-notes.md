@@ -869,3 +869,7 @@ Running log of decisions, deviations, and tradeoffs not captured in the spec
   contents.
 - Junos brace-format masking of `community NAME {` can also mask the names
   of non-SNMP community blocks.
+- FortiOS `set <attribute> ENC <value>`, quoted Junos `$9$`-style values,
+  and PAN-OS tokens beginning with `-AQ==` are redacted by their format.
+- UniFi keys without the `x_` prefix rely on the exact-name list.
+- Bare `password` or `key` lines inside Cisco banners can be over-redacted.

@@ -61,6 +61,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Documentation
 
+- README screenshots of the change detail, device list, timeline, and full
+  report tab, captured from `cutsheet demo` data.
 - README rewritten to the adoption standard: differentiator on the first
   screen, a keyword-rich "What it does" section, a real risk-finding output
   block, "Why not Oxidized, RANCID, or NetBox?" and "What Cutsheet is not"

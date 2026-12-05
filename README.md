@@ -4,6 +4,8 @@
 
 Cutsheet records network device configurations in Git and flags risky changes, such as a trunk that starts carrying every VLAN or a firewall rule that starts allowing traffic from any source. The self-hosted server includes a web UI for managing devices, triggering snapshots, and reviewing findings and rollback plans. The standalone diff CLI compares two config files offline.
 
+![Change detail for a Core Switch snapshot flagged HIGH: 11 findings, starting with an access port changed to a trunk and BPDU protection removed, each with config evidence and a recommendation](docs/screenshots/finding.png)
+
 This guide follows `main`. The latest release, `v0.1.0`, already has the eero collector. Since that release, `main` has added the eero device form, eero-specific parsing and risk rules, and syslog-triggered snapshots with attribution for recognized audit messages. The MIT relicense and Go 1.26 toolchain upgrade also landed after that release.
 
 ## Install and run
@@ -55,6 +57,10 @@ Register a bundled config file without connecting to a device.
 
 In **Devices**, select **Snapshot now** to capture it. **Timeline** shows changes by device and severity and opens the report for an analyzed change.
 
+![Devices page listing four demo devices with their parser mode, collector, poll interval, last change severity, and Snapshot now, Edit, Disable and Delete actions](docs/screenshots/devices.png)
+
+![Timeline of demo config changes, newest first, with HIGH severity badges and finding counts per device](docs/screenshots/timeline.png)
+
 - To trigger snapshots from UDP syslog, set `--syslog-listen` or `CUTSHEET_SYSLOG_LISTEN` to an address and port on the Cutsheet host. The listener matches an enabled device by SSH `host` or collector `syslog_source`. It coalesces repeated messages for 10 seconds by default and ignores new messages for that device for 30 seconds after a snapshot finishes. Set `--syslog-debounce` or `--syslog-cooldown` to change those windows.
 - For change alerts, set `--webhook-url` for JSON POSTs, `--discord-webhook-url` for Discord, or both. `--notify-min-severity` sets the alert threshold (default `low`). The corresponding environment variables are `CUTSHEET_WEBHOOK_URL`, `CUTSHEET_DISCORD_WEBHOOK_URL`, and `CUTSHEET_NOTIFY_MIN_SEVERITY`.
 
@@ -66,6 +72,10 @@ In **Devices**, select **Snapshot now** to capture it. **Timeline** shows change
 ```
 
 `explain` writes JSON, Markdown, and HTML reports with findings, rollback and validation plans, and an operator checklist. `preflight` prints candidate findings and rollback confidence to stdout. Add `--json` to emit the analysis as JSON. Either command accepts `--vendor` to override automatic parser selection.
+
+The web UI shows the same HTML report under **Full report** on each change.
+
+![Full report tab showing severity totals, rollback risk, risk findings, and side-by-side before and after config blocks](docs/screenshots/change-report.png)
 
 ## How it works
 

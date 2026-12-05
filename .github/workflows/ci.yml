@@ -10,12 +10,9 @@ on:
       - '*.md'
       - 'LICENSE'
       - '.gitignore'
+  # No paths filter on pull requests: main requires these checks, and a
+  # skipped workflow never reports, which would block docs-only PRs.
   pull_request:
-    paths-ignore:
-      - 'docs/**'
-      - '*.md'
-      - 'LICENSE'
-      - '.gitignore'
 
 permissions:
   contents: read

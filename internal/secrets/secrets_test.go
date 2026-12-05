@@ -219,3 +219,18 @@ func TestOpenCreatesDataDir(t *testing.T) {
 		t.Fatalf("key file not created: %v", err)
 	}
 }
+
+func TestOpenCreatesPrivateDataDir(t *testing.T) {
+	t.Setenv(EnvKey, "")
+	dataDir := filepath.Join(t.TempDir(), "new-data")
+	if _, err := Open(dataDir); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0o700 {
+		t.Errorf("data dir mode = %04o, want 0700", got)
+	}
+}

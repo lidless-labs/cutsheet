@@ -15,6 +15,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   directly from the API is sandboxed by its own Content-Security-Policy.
 - Restrict tokenless first-run API access to direct loopback requests with a local Host and an allowed Origin.
 - Require `application/json` for device create and update bodies, cap those bodies at 1 MiB, reject trailing data after the JSON value, and set HTTP server timeouts and a header size limit.
+- Require credentials to be re-entered when a device PATCH changes its collector type or connection target.
+- Require a configured root for file device writes through the API and confine file collection to that root when enabled.
+- Reject collector reads and configs larger than 32 MiB.
+- Create new data directories and SQLite databases with owner-only permissions.
 
 ### Added
 

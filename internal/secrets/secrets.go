@@ -75,7 +75,7 @@ func generateKeyFile(dataDir, path string) (*Box, error) {
 	if _, err := rand.Read(key[:]); err != nil {
 		return nil, fmt.Errorf("generate secret key: %w", err)
 	}
-	if err := os.MkdirAll(dataDir, 0o755); err != nil {
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return nil, fmt.Errorf("create data dir for secret key: %w", err)
 	}
 	if err := os.WriteFile(path, []byte(hex.EncodeToString(key[:])+"\n"), 0o600); err != nil {

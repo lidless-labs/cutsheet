@@ -7,8 +7,14 @@ package collector
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"sync/atomic"
 
 	"github.com/lidless-labs/cutsheet/internal/secrets"
 )
@@ -59,6 +65,52 @@ func New(collectorType string, configJSON []byte, box *secrets.Box) (Collector, 
 		return nil, fmt.Errorf("unknown collector type %q", collectorType)
 	}
 	return f(configJSON, box)
+}
+
+// SameTarget compares the connection and device selection settings interpreted
+// by the collectors. Invalid configs cannot reuse a stored credential.
+func SameTarget(collectorType string, before, after []byte) bool {
+	old, err := New(collectorType, before, nil)
+	if err != nil {
+		return false
+	}
+	next, err := New(collectorType, after, nil)
+	if err != nil {
+		return false
+	}
+	switch old := old.(type) {
+	case *sshCollector:
+		a, b := old.cfg, next.(*sshCollector).cfg
+		return a.Host == b.Host && a.Port == b.Port && a.Username == b.Username &&
+			a.HostKey == b.HostKey && a.InsecureIgnoreHostKey == b.InsecureIgnoreHostKey
+	case *unifiCollector:
+		a, b := old.cfg, next.(*unifiCollector).cfg
+		a.Password, b.Password = "", ""
+		return reflect.DeepEqual(a, b)
+	case *eeroCollector:
+		a, b := old.cfg, next.(*eeroCollector).cfg
+		a.SessionToken, b.SessionToken = "", ""
+		return a == b
+	case *fileCollector:
+		return old.path == next.(*fileCollector).path
+	default:
+		return false
+	}
+}
+
+const maxConfigBytes = 32 << 20
+
+var errConfigTooLarge = errors.New("collector output exceeds 32 MiB")
+
+func readConfig(r io.Reader) ([]byte, error) {
+	content, err := io.ReadAll(io.LimitReader(r, maxConfigBytes+1))
+	if len(content) > maxConfigBytes {
+		return nil, errConfigTooLarge
+	}
+	if err != nil {
+		return nil, err
+	}
+	return content, nil
 }
 
 // NeedsSecrets reports whether the collector type carries credential fields
@@ -119,6 +171,78 @@ type fileCollector struct {
 	path string
 }
 
+// fileCollectorRoot is configured by serve before starting any collectors.
+var fileCollectorRoot atomic.Pointer[string]
+
+// SetFileCollectorRoot sets the root used for runtime file reads and returns
+// the resolved absolute path for API validation.
+func SetFileCollectorRoot(path string) (string, error) {
+	if path == "" {
+		fileCollectorRoot.Store(nil)
+		return "", nil
+	}
+	root, err := resolvedAbsPath(path)
+	if err != nil {
+		return "", fmt.Errorf("resolve file collector root: %w", err)
+	}
+	info, err := os.Stat(root)
+	if err != nil {
+		return "", fmt.Errorf("stat file collector root: %w", err)
+	}
+	if !info.IsDir() {
+		return "", errors.New("file collector root must be a directory")
+	}
+	fileCollectorRoot.Store(&root)
+	return root, nil
+}
+
+// ValidateFileConfig checks the operator's file root before an API write.
+func ValidateFileConfig(configJSON []byte, root string) error {
+	if root == "" {
+		return errors.New("file devices require --file-collector-root")
+	}
+	c, err := newFileCollector(configJSON, nil)
+	if err != nil {
+		return err
+	}
+	resolvedRoot, err := resolvedAbsPath(root)
+	if err != nil {
+		return fmt.Errorf("resolve file collector root: %w", err)
+	}
+	_, err = pathWithinRoot(resolvedRoot, c.(*fileCollector).path)
+	return err
+}
+
+func resolvedAbsPath(path string) (string, error) {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Abs(resolved)
+}
+
+func pathWithinRoot(root, path string) (string, error) {
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(root, path)
+	}
+	resolved, err := resolvedAbsPath(path)
+	if err != nil {
+		return "", fmt.Errorf("resolve file collector path: %w", err)
+	}
+	rel, err := filepath.Rel(root, resolved)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", errors.New("file collector path is outside the configured root")
+	}
+	info, err := os.Stat(resolved)
+	if err != nil {
+		return "", fmt.Errorf("stat file collector path: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return "", errors.New("file collector path must be a regular file")
+	}
+	return rel, nil
+}
+
 func newFileCollector(configJSON []byte, _ *secrets.Box) (Collector, error) {
 	var cfg struct {
 		Path string `json:"path"`
@@ -136,7 +260,31 @@ func (c *fileCollector) Fetch(ctx context.Context) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	content, err := os.ReadFile(c.path)
+	var file *os.File
+	var err error
+	if root := fileCollectorRoot.Load(); root != nil {
+		rel, err := pathWithinRoot(*root, c.path)
+		if err != nil {
+			return nil, err
+		}
+		// Open within the root even if a symlink changes after resolution.
+		dir, err := os.OpenRoot(*root)
+		if err != nil {
+			return nil, fmt.Errorf("open file collector root: %w", err)
+		}
+		defer dir.Close()
+		file, err = dir.Open(rel)
+		if err != nil {
+			return nil, fmt.Errorf("open config file: %w", err)
+		}
+	} else {
+		file, err = os.Open(c.path)
+		if err != nil {
+			return nil, fmt.Errorf("open config file: %w", err)
+		}
+	}
+	defer file.Close()
+	content, err := readConfig(file)
 	if err != nil {
 		return nil, fmt.Errorf("read config file: %w", err)
 	}

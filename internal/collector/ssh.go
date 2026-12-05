@@ -144,8 +144,18 @@ func (c *sshCollector) Fetch(ctx context.Context) ([]byte, error) {
 	}
 	defer session.Close()
 
-	output, err := session.Output(c.command)
+	stdout, err := session.StdoutPipe()
 	if err != nil {
+		return nil, fmt.Errorf("ssh collector: open stdout: %w", err)
+	}
+	if err := session.Start(c.command); err != nil {
+		return nil, fmt.Errorf("ssh collector: start %q: %w", c.command, err)
+	}
+	output, err := readConfig(stdout)
+	if err != nil {
+		return nil, fmt.Errorf("ssh collector: read stdout: %w", err)
+	}
+	if err := session.Wait(); err != nil {
 		return nil, fmt.Errorf("ssh collector: run %q: %w", c.command, err)
 	}
 	if err := ctx.Err(); err != nil {

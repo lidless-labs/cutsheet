@@ -57,6 +57,7 @@ Register a bundled config file without connecting to a device.
 
 In **Devices**, select **Snapshot now** to capture it. **Timeline** shows changes by device and severity and opens the report for an analyzed change.
 
+- To allow file device creation and edits through the API, set `cutsheet serve --file-collector-root DIR` or `CUTSHEET_FILE_COLLECTOR_ROOT`. While set, file collectors resolve relative paths from that directory and accept only existing regular files whose resolved paths stay inside it. With no root, use the local CLI to register file devices.
 - To trigger snapshots from UDP syslog, set `--syslog-listen` or `CUTSHEET_SYSLOG_LISTEN` to an address and port on the Cutsheet host. The listener matches an enabled device by SSH `host` or collector `syslog_source`. It coalesces repeated messages for 10 seconds by default and ignores new messages for that device for 30 seconds after a snapshot finishes. Set `--syslog-debounce` or `--syslog-cooldown` to change those windows.
 - For change alerts, set `--webhook-url` for JSON POSTs, `--discord-webhook-url` for Discord, or both. `--notify-min-severity` sets the alert threshold (default `low`). The corresponding environment variables are `CUTSHEET_WEBHOOK_URL`, `CUTSHEET_DISCORD_WEBHOOK_URL`, and `CUTSHEET_NOTIFY_MIN_SEVERITY`.
 

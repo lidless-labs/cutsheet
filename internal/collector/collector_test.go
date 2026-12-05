@@ -215,3 +215,63 @@ func TestEncryptConfig(t *testing.T) {
 		}
 	})
 }
+
+func TestFileCollectorRejectsOversizedConfig(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "big.cfg")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = f.Truncate(32<<20 + 1)
+	closeErr := f.Close()
+	if err != nil || closeErr != nil {
+		t.Fatalf("create oversized fixture: %v, %v", err, closeErr)
+	}
+	config, err := json.Marshal(map[string]string{"path": path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := New("file", config, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := c.Fetch(context.Background())
+	if err == nil || out != nil {
+		t.Fatalf("oversized config returned %d bytes, error %v", len(out), err)
+	}
+}
+
+func TestFileCollectorChecksRootOnEveryFetch(t *testing.T) {
+	root := t.TempDir()
+	inside := filepath.Join(root, "inside.cfg")
+	outside := filepath.Join(t.TempDir(), "outside.cfg")
+	for _, path := range []string{inside, outside} {
+		if err := os.WriteFile(path, []byte("fixture"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(root, "current.cfg")
+	if err := os.Symlink(inside, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SetFileCollectorRoot(root); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = SetFileCollectorRoot("") })
+	c, err := New("file", []byte(`{"path":"current.cfg"}`), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if content, err := c.Fetch(context.Background()); err != nil || string(content) != "fixture" {
+		t.Fatalf("inside fetch = %q, %v", content, err)
+	}
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, link); err != nil {
+		t.Fatal(err)
+	}
+	if content, err := c.Fetch(context.Background()); err == nil || content != nil {
+		t.Fatalf("outside fetch returned %d bytes, error %v", len(content), err)
+	}
+}

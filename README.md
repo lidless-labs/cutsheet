@@ -112,7 +112,17 @@ See [the parser reference](docs/parsers.md) for extraction coverage, risk rules,
 
 Use device accounts restricted to read-only access and pin the SSH host key for each device. Cutsheet encrypts collector passwords, SSH private keys, and eero session tokens before saving device records. Set `CUTSHEET_SECRET_KEY` to provide a 32-byte key encoded as 64 hex characters. Otherwise Cutsheet generates an owner-only `secret.key` in the data directory. Treat snapshots and reports as sensitive because device configs can contain secrets.
 
-The native server binds to loopback by default. While zero tokens exist, protected API routes accept tokenless requests only from a local browser or client: the connection must come from loopback with a `localhost` or loopback-IP Host, no proxy forwarding headers, and no cross-site Origin. [SECURITY.md](SECURITY.md) lists the exact checks. Create a bearer token with `cutsheet token create --data-dir ./data --name web-ui` and enter it in **Settings**. The server stores token hashes, and the CLI provides `token list` and `token rm` for managing them. See [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
+The native server binds to loopback by default. While zero tokens exist, protected API routes accept tokenless requests only from loopback with a `localhost` or loopback-IP Host. Proxy headers and cross-site browser requests are refused. Create a bearer token with `cutsheet token create --data-dir ./data --name web-ui` and enter it in **Settings**. The server stores token hashes, and the CLI provides `token list` and `token rm` for managing them. See [SECURITY.md](SECURITY.md) for the full first-run checks and vulnerability reporting.
+
+### Running behind a reverse proxy / TLS
+
+Cutsheet serves plain HTTP. If you set `--listen` to a non-loopback address,
+clients that connect directly send bearer tokens in cleartext. Run Cutsheet
+behind a TLS-terminating reverse proxy, and keep the backend listener on
+loopback when the proxy runs on the same host. Before making the proxy
+reachable, create a token with
+`cutsheet token create --data-dir ./data --name web-ui` using the server's data
+directory. First-run mode refuses requests with proxy headers.
 
 ## Development
 

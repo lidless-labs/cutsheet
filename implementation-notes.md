@@ -778,17 +778,18 @@ Running log of decisions, deviations, and tradeoffs not captured in the spec
   a same-host reverse proxy.
 - In first-run mode the API now also requires a `localhost` or loopback-IP
   Host, no forwarding headers (`X-Forwarded-For`, `X-Forwarded-Host`,
-  `X-Real-IP`, `Forwarded`), and an `Origin`, when present, that matches the
-  request Host or the configured `--cors-origin`. Token-authenticated
-  requests skip these checks.
+  `X-Forwarded-Proto`, `X-Real-IP`, `Forwarded`, `Via`), and an `Origin`,
+  when present, that matches the request Host or the configured
+  `--cors-origin`. Token-authenticated requests skip these checks.
 - This supersedes the 2026-06-09 description of first-run mode as "loopback
   passes unauthenticated". Both `/healthz` and `/api/v1/healthz` stay open in
   every mode, so a rebound page can still learn that Cutsheet runs and its
   version.
 - The Host must be `localhost` or a loopback IP literal with an optional
-  numeric port. `localhost.`, `127.1` and `0x7f.0.0.1` are refused. Requests
-  with `Sec-Fetch-Site: cross-site` are refused, which covers a cross-site
-  request whose browser omits `Origin`.
+  port written as decimal digits from 1 to 65535 without leading zeros.
+  `localhost.`, `127.1` and `0x7f.0.0.1` are refused. Requests with
+  `Sec-Fetch-Site: cross-site` are refused, which covers a cross-site request
+  whose browser omits `Origin`.
 - The Vite dev proxy (`web/vite.config.ts`) keeps `changeOrigin: false` so the
   proxied Host matches the browser's Origin and `npm run dev` works in
   first-run mode.
@@ -797,10 +798,10 @@ Running log of decisions, deviations, and tradeoffs not captured in the spec
   a local client. nginx with a bare `proxy_pass http://127.0.0.1:8633;` does
   this. `SECURITY.md` tells operators to create a token before using any
   proxy.
-- The Vite dev proxy is such a proxy. With `npm run dev -- --host`, a browser
-  on another machine sends a LAN Host and is refused, but any LAN client can
-  send `Host: localhost:5173` and pass the first-run checks. Create a token
-  before starting the dev server with `--host`.
+- With `npm run dev -- --host`, the Vite dev proxy sets `X-Forwarded-For`
+  from the socket address of any non-loopback client, so first-run mode
+  refuses those requests even when Host names localhost. Loopback clients
+  can still use first-run mode through Vite.
 - Device create and update bodies must be `application/json`, at most 1 MiB,
   and exactly one JSON value. The whole body is read before decoding, so the
   size cap also covers trailing bytes and bodies without a Content-Length.

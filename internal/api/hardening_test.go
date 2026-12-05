@@ -12,6 +12,11 @@ func TestFirstRunRequestChecks(t *testing.T) {
 	const localHost = "localhost:8633"
 	const corsOrigin = "http://localhost:5173"
 	h, _ := newTestServer(t, func(c *Config) { c.CORSOrigin = corsOrigin })
+	bearerHandler, st := newTestServer(t, nil)
+	_, token, err := st.CreateToken(context.Background(), "test")
+	if err != nil {
+		t.Fatal(err)
+	}
 	cases := []struct {
 		name     string
 		host     string
@@ -28,6 +33,8 @@ func TestFirstRunRequestChecks(t *testing.T) {
 		{name: "forwarded for", host: localHost, headers: http.Header{"X-Forwarded-For": {"192.0.2.7"}}, wantHint: "proxied access requires an API token"},
 		{name: "forwarded host", host: localHost, headers: http.Header{"X-Forwarded-Host": {"evil.example"}}, wantHint: "proxied access requires an API token"},
 		{name: "real IP even when empty", host: localHost, headers: http.Header{"X-Real-Ip": {""}}, wantHint: "proxied access requires an API token"},
+		{name: "Via", host: localHost, headers: http.Header{"Via": {"1.1 proxy.example"}}, wantHint: "proxied access requires an API token"},
+		{name: "forwarded proto", host: localHost, headers: http.Header{"X-Forwarded-Proto": {"https"}}, wantHint: "proxied access requires an API token"},
 		{name: "Forwarded", host: localHost, headers: http.Header{"Forwarded": {"for=192.0.2.7"}}, wantHint: "proxied access requires an API token"},
 		{name: "cross-site origin", host: localHost, headers: http.Header{"Origin": {"https://evil.example"}}, wantHint: "Origin"},
 		{name: "same host different port", host: localHost, headers: http.Header{"Origin": {"http://localhost:8080"}}, wantHint: "Origin"},
@@ -44,6 +51,13 @@ func TestFirstRunRequestChecks(t *testing.T) {
 		{name: "extra port segment", host: "127.0.0.1:8633:extra", wantHint: "localhost Host"},
 		{name: "non-numeric port", host: "127.0.0.1:evil.example", wantHint: "localhost Host"},
 		{name: "localhost-prefixed name", host: "localhost.evil.example:8633", wantHint: "localhost Host"},
+		{name: "localhost empty port", host: "localhost:", wantHint: "localhost Host"},
+		{name: "IPv4 empty port", host: "127.0.0.1:", wantHint: "localhost Host"},
+		{name: "IPv6 empty port", host: "[::1]:", wantHint: "localhost Host"},
+		{name: "leading zero port", host: "localhost:0080", wantHint: "localhost Host"},
+		{name: "plus sign port", host: "localhost:+80", wantHint: "localhost Host"},
+		{name: "minimum port", host: "localhost:1"},
+		{name: "maximum port", host: "localhost:65535"},
 		{name: "port zero", host: "localhost:0", wantHint: "localhost Host"},
 		{name: "port out of range", host: "localhost:65536", wantHint: "localhost Host"},
 		{name: "cross-site fetch metadata", host: localHost, headers: http.Header{"Sec-Fetch-Site": {"cross-site"}}, wantHint: "cross-site"},
@@ -56,11 +70,15 @@ func TestFirstRunRequestChecks(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			setRequest := func(r *http.Request) {
 				r.Host = tc.host
-				r.Header = tc.headers.Clone()
+				if tc.headers != nil {
+					r.Header = tc.headers.Clone()
+				}
 			}
 			for _, path := range []string{"/healthz", "/api/v1/healthz"} {
 				wantStatus(t, do(t, h, http.MethodGet, path, "", setRequest), http.StatusOK)
 			}
+			// A valid bearer token bypasses first-run request checks.
+			wantStatus(t, do(t, bearerHandler, http.MethodGet, "/api/v1/devices", "", setRequest, withBearer(token)), http.StatusOK)
 			rec := do(t, h, http.MethodGet, "/api/v1/devices", "", setRequest)
 			if tc.wantHint == "" {
 				wantStatus(t, rec, http.StatusOK)

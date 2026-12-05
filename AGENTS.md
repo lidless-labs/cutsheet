@@ -44,8 +44,8 @@ gate passed without observing it pass.
 - Writing files under `.claude/`: it is gitignored and must stay untracked. The
   local memory ingester reads handoffs from the filesystem, not from git.
 - Committing: conventional commits, no Co-Authored-By, no tool mentions.
-- Repo is private until first release: full content-guard history scan before
-  any public push.
+- This repository is public. Keep private data out of commits and run the full
+  content-guard history scan before any public push.
 
 ## Hard prohibitions
 

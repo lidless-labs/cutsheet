@@ -14,6 +14,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   frontend dependencies to resolve audit findings. `report.html` opened
   directly from the API is sandboxed by its own Content-Security-Policy.
 - Restrict tokenless first-run API access to direct loopback requests with a local Host and an allowed Origin.
+- Refuse `Via`, `X-Forwarded-Proto`, and malformed Host ports in first-run mode.
+  The Vite dev proxy marks requests from non-loopback clients as forwarded.
 - Require `application/json` for device create and update bodies, cap those bodies at 1 MiB, reject trailing data after the JSON value, and set HTTP server timeouts and a header size limit.
 
 ### Added

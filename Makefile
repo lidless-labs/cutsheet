@@ -6,7 +6,7 @@ VERSION ?= $(shell git describe --tags --always)
 DEMO_DIR ?= ./demo-data
 DOCKER_IMAGE ?= cutsheet:latest
 SAMPLE_OUT ?= ./reports/change-001
-SCREENSHOT_OUT ?= ./docs/assets/cutsheet-report.png
+SCREENSHOT_OUT ?= ./dist/cutsheet-report.png
 CHROME ?= google-chrome
 
 test:

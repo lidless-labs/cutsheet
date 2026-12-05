@@ -352,6 +352,11 @@ func (s *Server) validateDevice(d *store.Device, checkFileConfig bool) error {
 	if checkFileConfig && d.CollectorType == "file" {
 		normalized, err := collector.NormalizeFileConfig([]byte(d.CollectorConfig), s.cfg.FileCollectorRoot)
 		if err != nil {
+			// The response stays generic. The log keeps the cause.
+			var pathErr *collector.FilePathError
+			if errors.As(err, &pathErr) {
+				s.cfg.Logger.Warn("file device path rejected", "device", d.ID, "cause", pathErr.Cause)
+			}
 			return err
 		}
 		d.CollectorConfig = normalized

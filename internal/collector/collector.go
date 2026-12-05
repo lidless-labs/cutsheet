@@ -15,6 +15,7 @@ import (
 	"reflect"
 	"strings"
 	"sync/atomic"
+	"syscall"
 
 	"github.com/lidless-labs/cutsheet/internal/secrets"
 )
@@ -238,9 +239,18 @@ func resolvedAbsPath(path string) (string, error) {
 	return filepath.Abs(resolved)
 }
 
-// errFilePath is the only error pathWithinRoot returns. One message for
+// errFilePath is the only message a file path failure shows. One message for
 // every failure keeps API callers from probing which server paths exist.
 var errFilePath = errors.New("file collector path must name a readable regular file inside the configured root")
+
+// FilePathError reports a rejected file collector path. Error returns the
+// generic message for API responses. Cause holds the detail for server logs.
+type FilePathError struct {
+	Cause error
+}
+
+func (e *FilePathError) Error() string { return errFilePath.Error() }
+func (e *FilePathError) Unwrap() error { return e.Cause }
 
 func pathWithinRoot(root, path string) (string, error) {
 	if !filepath.IsAbs(path) {
@@ -248,18 +258,24 @@ func pathWithinRoot(root, path string) (string, error) {
 	}
 	resolved, err := resolvedAbsPath(path)
 	if err != nil {
-		return "", errFilePath
+		return "", &FilePathError{Cause: err}
 	}
 	rel, err := filepath.Rel(root, resolved)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", errFilePath
+		return "", &FilePathError{Cause: fmt.Errorf("%s is outside %s", resolved, root)}
 	}
 	info, err := os.Stat(resolved)
-	if err != nil || !info.Mode().IsRegular() {
-		return "", errFilePath
+	if err != nil {
+		return "", &FilePathError{Cause: err}
+	}
+	if !info.Mode().IsRegular() {
+		return "", &FilePathError{Cause: fmt.Errorf("%s is not a regular file", resolved)}
 	}
 	return rel, nil
 }
+
+// testHookBeforeRootOpen runs between the path check and the open in Fetch.
+var testHookBeforeRootOpen func()
 
 func newFileCollector(configJSON []byte, _ *secrets.Box) (Collector, error) {
 	var cfg struct {
@@ -283,7 +299,16 @@ func (c *fileCollector) Fetch(ctx context.Context) ([]byte, error) {
 	if root := fileCollectorRoot.Load(); root != nil {
 		rel, err := pathWithinRoot(*root, c.path)
 		if err != nil {
+			// The stored path already passed this check when it was saved,
+			// so the operator gets the detail in logs and snapshot errors.
+			var pathErr *FilePathError
+			if errors.As(err, &pathErr) {
+				return nil, fmt.Errorf("file collector path %q: %w (%v)", c.path, err, pathErr.Cause)
+			}
 			return nil, err
+		}
+		if testHookBeforeRootOpen != nil {
+			testHookBeforeRootOpen()
 		}
 		// Open within the root so a symlink below the root that changes
 		// after resolution cannot escape it. Replacing the root directory
@@ -294,14 +319,16 @@ func (c *fileCollector) Fetch(ctx context.Context) ([]byte, error) {
 			return nil, fmt.Errorf("open file collector root: %w", err)
 		}
 		defer dir.Close()
-		file, err = dir.Open(rel)
+		// O_NONBLOCK keeps a FIFO swapped in after the check from blocking
+		// the open, so the regular-file re-check below can reject it. It has
+		// no effect on regular files.
+		file, err = dir.OpenFile(rel, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 		if err != nil {
 			return nil, fmt.Errorf("open config file: %w", err)
 		}
-		// Re-check the opened file: it may have been swapped after the stat.
 		if info, err := file.Stat(); err != nil || !info.Mode().IsRegular() {
 			file.Close()
-			return nil, errFilePath
+			return nil, &FilePathError{Cause: fmt.Errorf("%s changed to a non-regular file after the path check", rel)}
 		}
 	} else {
 		file, err = os.Open(c.path)

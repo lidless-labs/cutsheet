@@ -838,10 +838,12 @@ Running log of decisions, deviations, and tradeoffs not captured in the spec
 - The SSH command counts as part of the target. Otherwise a leaked token could
   keep the stored password and change which command runs on the device.
 - `--file-collector-root` gates file devices created or retargeted through the
-  API. The API stores the resolved absolute path, so a later root change or a
-  restart without the flag cannot point a stored relative path somewhere else.
-  Every path failure returns one generic error, so callers cannot probe which
-  server paths exist.
+  API. Those devices store the resolved absolute path, so a later root change
+  or a restart without the flag cannot point them somewhere else. Devices added
+  with the CLI keep the path as typed, and a metadata-only edit does not
+  rewrite it. Every path failure returns one generic error to API callers, so
+  they cannot probe which server paths exist. The cause goes to the server log,
+  and snapshot errors for a stored path include it.
 - File devices seeded by the CLI or `cutsheet demo` keep working without a
   root. A PATCH that leaves the stored path unchanged is allowed, including
   the web UI's edit form, which always sends `collector_config`.
@@ -852,6 +854,6 @@ Running log of decisions, deviations, and tradeoffs not captured in the spec
 - New data directories are 0700 and new databases 0600. Existing ones keep
   their modes, since tightening them on startup could break a backup user
   that reads the directory.
-- `Fetch` opens files through `os.OpenRoot` and checks the opened file is a
-  regular file, so a symlink or FIFO swapped in after the path check fails
-  closed.
+- `Fetch` opens files through `os.OpenRoot` with `O_NONBLOCK` and checks the
+  opened file is a regular file, so a symlink or FIFO swapped in after the path
+  check fails closed instead of blocking the poll.

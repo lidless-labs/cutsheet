@@ -12,6 +12,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/format/packfile"
 	"github.com/go-git/go-git/v5/plumbing/object"
+	"github.com/go-git/go-git/v5/plumbing/storer"
 	"github.com/go-git/go-git/v5/storage/filesystem"
 )
 
@@ -133,39 +134,65 @@ func (s *SnapshotStore) cacheLatestCommit(path string, head, commit, blob plumbi
 
 const commitsPerPack = 500
 
+// maxObjectsPerPack bounds the work done under the store lock. A store
+// upgraded from a version that never packed can hold tens of thousands of
+// loose objects; they are packed in bounded batches instead of one long
+// stall. A var so tests can lower it.
+var maxObjectsPerPack = 5000
+
+// packWindow matches go-git's default delta window. Snapshots of one device
+// differ by a few lines, so delta chains shrink packs considerably.
+const packWindow = 10
+
+// retryAfterBacklog makes the next pack run after a few more commits when a
+// batch hit maxObjectsPerPack, so a backlog drains instead of growing.
+const retryAfterBacklog = 10
+
 func (s *SnapshotStore) maybePack() {
 	s.commitsSincePack++
 	if s.commitsSincePack < commitsPerPack {
 		return
 	}
 	s.commitsSincePack = 0
-	if err := s.packLooseObjects(); err != nil {
+	more, err := s.packLooseObjects()
+	if err != nil {
 		slog.Warn("snapshot object packing failed", "error", err)
+		return
+	}
+	if more {
+		s.commitsSincePack = commitsPerPack - retryAfterBacklog
 	}
 }
 
-func (s *SnapshotStore) packLooseObjects() error {
+// packLooseObjects packs up to maxObjectsPerPack loose objects and reports
+// whether more loose objects remain. The caller holds s.mu.
+func (s *SnapshotStore) packLooseObjects() (bool, error) {
 	storage, ok := s.repo.Storer.(*filesystem.Storage)
 	if !ok {
-		return git.ErrPackedObjectsNotSupported
+		return false, git.ErrPackedObjectsNotSupported
 	}
 
 	var hashes []plumbing.Hash
+	more := false
 	if err := storage.ForEachObjectHash(func(hash plumbing.Hash) error {
+		if len(hashes) == maxObjectsPerPack {
+			more = true
+			return storer.ErrStop
+		}
 		hashes = append(hashes, hash)
 		return nil
 	}); err != nil || len(hashes) == 0 {
-		return err
+		return false, err
 	}
 
 	writer, err := storage.PackfileWriter()
 	if err != nil {
-		return err
+		return false, err
 	}
 	plumbing.HashesSort(hashes)
-	packHash, err := packfile.NewEncoder(writer, storage, false).Encode(hashes, 0)
+	packHash, err := packfile.NewEncoder(writer, storage, false).Encode(hashes, packWindow)
 	if err := errors.Join(err, writer.Close()); err != nil {
-		return err
+		return false, err
 	}
 
 	// Publish and sync the pack and index before deleting any loose copies.
@@ -175,16 +202,16 @@ func (s *SnapshotStore) packLooseObjects() error {
 	for _, path := range []string{packBase + ".pack", packBase + ".idx", packDir} {
 		file, err := os.Open(path)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if err := errors.Join(file.Sync(), file.Close()); err != nil {
-			return err
+			return false, err
 		}
 	}
 	for _, hash := range hashes {
 		if err := storage.DeleteLooseObject(hash); err != nil {
-			return err
+			return false, err
 		}
 	}
-	return nil
+	return more, nil
 }

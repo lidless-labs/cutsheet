@@ -807,3 +807,20 @@ Running log of decisions, deviations, and tradeoffs not captured in the spec
 - HTTP server timeouts: `WriteTimeout` is 180s because snapshot-now runs a
   collector fetch capped at 60s, analysis, and notifications inside the
   request. Each notifier can take about 22s with its single retry.
+
+## 2026-12-05 - Snapshot latest-commit sidecar and packing (#60)
+
+- Each device directory holds an untracked `.latest-commit` file (mode 0600)
+  with the commit hash, blob hash and the HEAD it was checked at. A lookup
+  trusts it only when it was stamped at the current HEAD (or by this
+  process's own Saves) and the blob still matches HEAD. Anything else falls
+  back to the `repo.Log` walk and rewrites the file. After a restart each
+  device pays one walk.
+- Loose objects are packed every 500 commits, at most 5,000 objects per pack
+  with go-git's default delta window of 10. Packing runs under the store
+  lock, so the cap keeps a store upgraded with a large loose backlog from
+  stalling every device at once. When a batch hits the cap, the next pack
+  runs 10 commits later until the backlog drains.
+- Only one `SnapshotStore` may be open per directory. Packing deletes loose
+  objects, and another open handle keeps a cached pack index that does not
+  see the new pack. `serve` opens the store once.

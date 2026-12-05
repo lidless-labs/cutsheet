@@ -65,7 +65,9 @@ type legacyPendingProcessing struct {
 }
 
 // SnapshotStore is a git-backed store of device config snapshots. It is safe
-// for concurrent use.
+// for concurrent use. Open at most one SnapshotStore per directory: packing
+// deletes loose objects, and another handle's cached pack index would not see
+// the new pack until it is reopened.
 type SnapshotStore struct {
 	mu   sync.Mutex
 	dir  string

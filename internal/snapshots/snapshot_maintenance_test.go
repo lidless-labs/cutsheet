@@ -140,3 +140,42 @@ func TestSavePacksLooseObjectsWithoutLosingHistory(t *testing.T) {
 		}
 	}
 }
+
+func TestPackLooseObjectsBoundsEachPack(t *testing.T) {
+	store := openTestStore(t)
+	for i := 0; i < 40; i++ {
+		if _, err := store.Save("gw1", fmt.Appendf(nil, "hostname gw1\n! revision %d\n", i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	countLoose := func() int {
+		matches, err := filepath.Glob(filepath.Join(store.dir, ".git", "objects", "[0-9a-f][0-9a-f]", "*"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(matches)
+	}
+	before := countLoose()
+	old := maxObjectsPerPack
+	maxObjectsPerPack = 25
+	t.Cleanup(func() { maxObjectsPerPack = old })
+	store.mu.Lock()
+	more, err := store.packLooseObjects()
+	store.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !more {
+		t.Error("packLooseObjects reported no backlog with loose objects left")
+	}
+	if after := countLoose(); after != before-25 {
+		t.Fatalf("loose objects %d -> %d, want exactly 25 packed", before, after)
+	}
+	reopened, err := Open(store.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := reopened.Get("gw1"); err != nil || string(got) != "hostname gw1\n! revision 39\n" {
+		t.Fatalf("Get after bounded pack = %q, %v", got, err)
+	}
+}

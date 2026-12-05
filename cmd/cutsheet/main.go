@@ -201,7 +201,7 @@ func runServe(args []string) error {
 	// The embedded web UI handles every path the API does not: /api/ and
 	// /healthz stay on the API handler (auth and all), everything else is the
 	// SPA with index.html fallback for client routes.
-	srv := &http.Server{Handler: webui.Root(apiHandler), ReadHeaderTimeout: 10 * time.Second}
+	srv := newHTTPServer(webui.Root(apiHandler))
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- srv.Serve(ln) }()
 
@@ -247,6 +247,19 @@ func runServe(args []string) error {
 		}
 	}
 	return nil
+}
+
+func newHTTPServer(handler http.Handler) *http.Server {
+	return &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		// Snapshot-now runs inside the request: a fetch capped at 60s, analysis,
+		// and notifications (each notifier can take ~22s with its retry).
+		WriteTimeout:   180 * time.Second,
+		IdleTimeout:    120 * time.Second,
+		MaxHeaderBytes: 64 << 10,
+	}
 }
 
 // makeProcessChange builds the analyze+record+notify step that runs after a

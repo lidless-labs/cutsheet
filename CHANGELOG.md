@@ -13,6 +13,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   local storage. Serve the web UI with browser security headers and update
   frontend dependencies to resolve audit findings. `report.html` opened
   directly from the API is sandboxed by its own Content-Security-Policy.
+- Restrict tokenless first-run API access to direct loopback requests with a local Host and an allowed Origin.
+- Require `application/json` for device create and update bodies, cap those bodies at 1 MiB, reject trailing data after the JSON value, and set HTTP server timeouts and a header size limit.
 
 ### Added
 

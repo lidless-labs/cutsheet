@@ -3,18 +3,19 @@
 // dependency) over internal/store; collection and analysis stay in the serve
 // command and are reached through the injected SnapshotNow callback.
 //
-// Authentication is bearer-token based with a deliberate first-run mode:
-// while zero API tokens exist, requests from loopback addresses are allowed
-// unauthenticated so a fresh single-host install works without ceremony. The
-// moment the first token is created (cutsheet token create), every request
-// from anywhere must present a valid token. /healthz is always open.
+// Protected routes use bearer tokens. While zero tokens exist, first-run
+// access is available to direct loopback requests with a local Host and an
+// allowed Origin. Both health endpoints are always open.
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
+	"mime"
 	"net/http"
 	"strconv"
 	"strings"
@@ -124,14 +125,41 @@ func (s *Server) writeStoreError(w http.ResponseWriter, err error, op string) {
 	writeError(w, http.StatusInternalServerError, "internal", op+" failed")
 }
 
-// decodeBody strictly decodes a JSON request body into v.
-func decodeBody(r *http.Request, v any) error {
-	dec := json.NewDecoder(r.Body)
+// decodeBody reads a bounded JSON body into v and writes the error response
+// on failure. Read the entire body before decoding to count trailing bytes.
+func decodeBody(w http.ResponseWriter, r *http.Request, v any) bool {
+	const maxBodyBytes = 1 << 20
+	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			writeError(w, http.StatusRequestEntityTooLarge, "payload_too_large", "request body exceeds 1 MiB")
+		} else {
+			writeError(w, http.StatusBadRequest, "bad_request", "could not read request body: "+err.Error())
+		}
+		return false
+	}
+	if len(body) != 0 {
+		mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if err != nil || mediaType != "application/json" {
+			writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "request body requires Content-Type application/json")
+			return false
+		}
+	}
+	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
-		return err
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON body: "+err.Error())
+		return false
 	}
-	return nil
+	// Exactly one JSON value: trailing values or bytes after it are a
+	// malformed body, not something to silently ignore.
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		writeError(w, http.StatusBadRequest, "bad_request", "invalid JSON body: unexpected data after the JSON object")
+		return false
+	}
+	return true
 }
 
 // queryInt parses an integer query parameter, returning def when absent.

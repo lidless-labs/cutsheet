@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -150,7 +151,7 @@ func (s *Server) handleDeviceCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	d = deviceconfig.ApplyDefaults(d)
 
-	if err := deviceconfig.Validate(d); err != nil {
+	if err := s.validateDevice(&d, true); err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}
@@ -180,7 +181,7 @@ func (s *Server) handleDeviceCreate(w http.ResponseWriter, r *http.Request) {
 
 // devicePatchRequest is a partial device update. Omitted fields keep their
 // value. A collector_config containing "***" for a credential field keeps
-// the stored credential (so clients can round-trip redacted GET responses).
+// the stored credential only if the collector target stays the same.
 type devicePatchRequest struct {
 	Name                *string         `json:"name"`
 	Vendor              *string         `json:"vendor"`
@@ -212,6 +213,7 @@ func (s *Server) handleDevicePatch(w http.ResponseWriter, r *http.Request) {
 	if req.Address != nil {
 		d.Address = *req.Address
 	}
+	oldType := d.CollectorType
 	if req.CollectorType != nil {
 		d.CollectorType = *req.CollectorType
 	}
@@ -221,8 +223,13 @@ func (s *Server) handleDevicePatch(w http.ResponseWriter, r *http.Request) {
 	if req.Enabled != nil {
 		d.Enabled = *req.Enabled
 	}
+	if oldType != d.CollectorType && req.CollectorConfig == nil {
+		writeError(w, http.StatusBadRequest, "bad_request", "changing collector type requires a new collector_config and re-entering any credentials")
+		return
+	}
+	storedConfig := d.CollectorConfig
 	if req.CollectorConfig != nil {
-		merged, err := mergeRedactedSecrets(d.CollectorType, string(req.CollectorConfig), d.CollectorConfig)
+		merged, err := mergeRedactedSecrets(oldType, d.CollectorType, string(req.CollectorConfig), d.CollectorConfig)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, "bad_request", "invalid collector_config: "+err.Error())
 			return
@@ -230,7 +237,13 @@ func (s *Server) handleDevicePatch(w http.ResponseWriter, r *http.Request) {
 		d.CollectorConfig = merged
 	}
 
-	if err := deviceconfig.Validate(d); err != nil {
+	// A file device created by the CLI or demo keeps its stored path on a
+	// metadata-only PATCH, so only a new path or a retyped device needs the
+	// root. The web UI sends collector_config on every edit, so compare the
+	// path instead of checking whether a config was sent.
+	configChanged := oldType != d.CollectorType ||
+		(req.CollectorConfig != nil && !collector.SameTarget(d.CollectorType, []byte(storedConfig), []byte(d.CollectorConfig)))
+	if err := s.validateDevice(&d, configChanged); err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", err.Error())
 		return
 	}
@@ -282,27 +295,47 @@ func (s *Server) encryptConfig(w http.ResponseWriter, collectorType, configJSON 
 	return string(encrypted), true
 }
 
-// mergeRedactedSecrets returns newConfig with any credential field whose
-// value is the redaction sentinel ("***") replaced by the stored value from
-// oldConfig. This lets clients PATCH back a config object they previously
-// Got without wiping credentials.
-func mergeRedactedSecrets(collectorType, newConfig, oldConfig string) (string, error) {
+// mergeRedactedSecrets preserves stored credentials only if the redacted config
+// still points to the same collector target.
+func mergeRedactedSecrets(oldType, newType, newConfig, oldConfig string) (string, error) {
 	var newCfg map[string]any
 	if err := json.Unmarshal([]byte(newConfig), &newCfg); err != nil {
 		return "", err
 	}
+
+	keys := redactedConfigKeys(newType)
+	if oldType != newType {
+		keys = append(keys, collector.SensitiveFields(oldType)...)
+	}
+	var redacted []string
+	for _, key := range keys {
+		if value, ok := newCfg[key].(string); ok && value == redactedValue {
+			redacted = append(redacted, key)
+		}
+	}
+	// Compare the serialized config the collector will actually see. The
+	// collector structs accept case-insensitive field names, and re-encoding
+	// the map fixes the order in which those fields will be decoded.
+	candidate, err := json.Marshal(newCfg)
+	if err != nil {
+		return "", err
+	}
+	if len(redacted) == 0 {
+		return string(candidate), nil
+	}
+	if oldType != newType || !collector.SameTarget(newType, []byte(oldConfig), candidate) {
+		return "", errors.New("collector target changed; re-enter the credential")
+	}
+
 	var oldCfg map[string]any
 	if err := json.Unmarshal([]byte(oldConfig), &oldCfg); err != nil {
-		// Old config unparsable: nothing to merge from.
-		oldCfg = nil
+		return "", err
 	}
-	for _, key := range redactedConfigKeys(collectorType) {
-		if v, ok := newCfg[key].(string); ok && v == redactedValue {
-			if old, ok := oldCfg[key].(string); ok {
-				newCfg[key] = old
-			} else {
-				delete(newCfg, key)
-			}
+	for _, key := range redacted {
+		if old, ok := oldCfg[key].(string); ok {
+			newCfg[key] = old
+		} else {
+			delete(newCfg, key)
 		}
 	}
 	out, err := json.Marshal(newCfg)
@@ -310,6 +343,25 @@ func mergeRedactedSecrets(collectorType, newConfig, oldConfig string) (string, e
 		return "", err
 	}
 	return string(out), nil
+}
+
+func (s *Server) validateDevice(d *store.Device, checkFileConfig bool) error {
+	if err := deviceconfig.Validate(*d); err != nil {
+		return err
+	}
+	if checkFileConfig && d.CollectorType == "file" {
+		normalized, err := collector.NormalizeFileConfig([]byte(d.CollectorConfig), s.cfg.FileCollectorRoot)
+		if err != nil {
+			// The response stays generic. The log keeps the cause.
+			var pathErr *collector.FilePathError
+			if errors.As(err, &pathErr) {
+				s.cfg.Logger.Warn("file device path rejected", "device", d.ID, "cause", pathErr.Cause)
+			}
+			return err
+		}
+		d.CollectorConfig = normalized
+	}
+	return nil
 }
 
 func (s *Server) notifyDevicesChanged() {

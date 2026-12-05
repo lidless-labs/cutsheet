@@ -68,6 +68,7 @@ func runServe(args []string) error {
 	dataDir := fs.String("data-dir", "", "data directory (database + snapshot repo)")
 	listen := fs.String("listen", "127.0.0.1:8633", "REST API listen address (env CUTSHEET_LISTEN)")
 	corsOrigin := fs.String("cors-origin", "", "allowed cross-origin Origin for the API, e.g. a UI dev server (env CUTSHEET_CORS_ORIGIN)")
+	fileRoot := fs.String("file-collector-root", "", "directory containing allowed file collector configs (env CUTSHEET_FILE_COLLECTOR_ROOT)")
 	webhookURL := fs.String("webhook-url", "", "POST change events as JSON to this URL (env CUTSHEET_WEBHOOK_URL)")
 	discordURL := fs.String("discord-webhook-url", "", "POST change embeds to this Discord webhook URL (env CUTSHEET_DISCORD_WEBHOOK_URL)")
 	minSeverity := fs.String("notify-min-severity", "low", "minimum change severity to notify on: none, low, medium, high (env CUTSHEET_NOTIFY_MIN_SEVERITY)")
@@ -99,6 +100,15 @@ func runServe(args []string) error {
 			*corsOrigin = v
 		}
 	}
+
+	if !flagWasSet(fs, "file-collector-root") {
+		*fileRoot = os.Getenv("CUTSHEET_FILE_COLLECTOR_ROOT")
+	}
+	root, err := collector.SetFileCollectorRoot(*fileRoot)
+	if err != nil {
+		return err
+	}
+	defer collector.SetFileCollectorRoot("")
 
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
 
@@ -185,9 +195,10 @@ func runServe(args []string) error {
 				logger.Error("scheduler refresh failed", "error", err)
 			}
 		},
-		CORSOrigin: *corsOrigin,
-		Version:    version,
-		Logger:     logger,
+		FileCollectorRoot: root,
+		CORSOrigin:        *corsOrigin,
+		Version:           version,
+		Logger:            logger,
 	})
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
@@ -346,6 +357,9 @@ func runDemo(args []string) error {
 	}
 	if *dataDir == "" {
 		return fmt.Errorf("demo requires --data-dir")
+	}
+	if err := os.MkdirAll(*dataDir, 0o700); err != nil {
+		return fmt.Errorf("create demo data dir: %w", err)
 	}
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
 	summary, err := demo.Run(context.Background(), *dataDir, logger)
@@ -719,7 +733,7 @@ func runTokenRm(args []string) error {
 }
 
 func openStore(dataDir string) (*store.Store, error) {
-	if err := os.MkdirAll(dataDir, 0o755); err != nil {
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
 		return nil, fmt.Errorf("create data dir: %w", err)
 	}
 	return store.Open(filepath.Join(dataDir, "cutsheet.db"))

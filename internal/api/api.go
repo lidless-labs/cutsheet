@@ -38,6 +38,8 @@ type Config struct {
 	// Secrets encrypts credential fields on device create/update. Nil is fine
 	// until a credential-bearing collector type is registered via the API.
 	Secrets *secrets.Box
+	// FileCollectorRoot enables API file devices and confines their paths.
+	FileCollectorRoot string
 	// DevicesChanged is invoked after any successful device create, update,
 	// or delete so the serve loop can reconcile the scheduler.
 	DevicesChanged func()

@@ -179,6 +179,9 @@ func (c *eeroCollector) Fetch(ctx context.Context) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("eero collector: marshal export: %w", err)
 	}
+	if len(out) >= maxConfigBytes {
+		return nil, errConfigTooLarge
+	}
 	return append(out, '\n'), nil
 }
 
@@ -208,7 +211,11 @@ func (s *eeroSession) get(ctx context.Context, apiPath string) (json.RawMessage,
 	var envelope struct {
 		Data json.RawMessage `json:"data"`
 	}
-	if err := json.NewDecoder(resp.Body).Decode(&envelope); err != nil {
+	body, err := readConfig(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("read response: %w", err)
+	}
+	if err := json.Unmarshal(body, &envelope); err != nil {
 		return nil, fmt.Errorf("decode response: %w", err)
 	}
 	return envelope.Data, nil

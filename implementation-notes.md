@@ -825,3 +825,35 @@ Running log of decisions, deviations, and tradeoffs not captured in the spec
 - Only one `SnapshotStore` may be open per directory. Packing deletes loose
   objects, and another open handle keeps a cached pack index that does not
   see the new pack. `serve` opens the store once.
+
+## 2026-12-05 - Device credential target and file collector root (#58)
+
+- A device PATCH may send `***` to keep a stored credential only when the
+  collector target is unchanged. `collector.SameTarget` compares the parsed
+  configs the collector will run with: SSH host, port, username, host key,
+  `insecure_ignore_host_key` and the effective command. UniFi and eero
+  compare every field except the credential, and file devices compare
+  `path`. A collector type change always
+  requires the credential again.
+- The SSH command counts as part of the target. Otherwise a leaked token could
+  keep the stored password and change which command runs on the device.
+- `--file-collector-root` gates file devices created or retargeted through the
+  API. Those devices store the resolved absolute path, so a later root change
+  or a restart without the flag cannot point them somewhere else. Devices added
+  with the CLI keep the path as typed, and a metadata-only edit does not
+  rewrite it. Every path failure returns one generic error to API callers, so
+  they cannot probe which server paths exist. The cause goes to the server log,
+  and snapshot errors for a stored path include it.
+- File devices seeded by the CLI or `cutsheet demo` keep working without a
+  root. A PATCH that leaves the stored path unchanged is allowed, including
+  the web UI's edit form, which always sends `collector_config`.
+- The edit form sends back stored config keys it has no input for
+  (`web/src/deviceConfig.ts`). Dropping `unifi_os` used to switch a UniFi
+  device's login style silently, and under the same-target rule it would now
+  fail with a credential prompt.
+- New data directories are 0700 and new databases 0600. Existing ones keep
+  their modes, since tightening them on startup could break a backup user
+  that reads the directory.
+- `Fetch` opens files through `os.OpenRoot` with `O_NONBLOCK` and checks the
+  opened file is a regular file, so a symlink or FIFO swapped in after the path
+  check fails closed instead of blocking the poll.

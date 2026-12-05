@@ -1,8 +1,6 @@
 package configdiff
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"math"
 	"sort"
@@ -199,36 +197,33 @@ func eeroFlatten(prefix string, v any, out *[]string) {
 			case map[string]any, []any:
 				allScalar = false
 			default:
-				scalars = append(scalars, eeroScalarForPath(prefix, item))
+				scalars = append(scalars, eeroScalar(item))
 			}
 		}
 		if allScalar {
-			*out = append(*out, prefix+" = ["+strings.Join(scalars, ",")+"]")
+			if eeroSensitivePath(prefix) {
+				*out = append(*out, prefix+" = "+eeroJSONValue(t))
+			} else {
+				*out = append(*out, prefix+" = ["+strings.Join(scalars, ",")+"]")
+			}
 			return
 		}
 		for i, item := range t {
 			eeroFlatten(prefix+"."+strconv.Itoa(i), item, out)
 		}
 	default:
-		*out = append(*out, prefix+" = "+eeroScalarForPath(prefix, v))
-	}
-}
-
-func eeroScalarForPath(path string, v any) string {
-	if eeroSensitivePath(path) {
-		value := eeroScalar(v)
-		if value == "" {
-			return "<redacted>"
+		if eeroSensitivePath(prefix) {
+			// JSON keeps raw scalar content unambiguous until output redaction.
+			*out = append(*out, prefix+" = "+eeroJSONValue(v))
+		} else {
+			*out = append(*out, prefix+" = "+eeroScalar(v))
 		}
-		sum := sha256.Sum256([]byte(value))
-		return "<redacted:" + hex.EncodeToString(sum[:])[:12] + ">"
 	}
-	return eeroScalar(v)
 }
 
 func eeroSensitivePath(path string) bool {
 	lower := strings.ToLower(path)
-	return strings.HasSuffix(lower, ".password") || strings.Contains(lower, ".password.")
+	return lower == "password" || strings.HasSuffix(lower, ".password") || strings.Contains(lower, ".password.")
 }
 
 func eeroScalar(v any) string {
@@ -261,10 +256,10 @@ func eeroResourceKey(e map[string]any, fallback string) string {
 			return strings.ToLower(value)
 		}
 	}
-	return fallback + "-" + stableID(eeroObjectFingerprint(e))
+	return fallback + "-" + credentialTokenFor(eeroJSONValue(e))
 }
 
-func eeroObjectFingerprint(e map[string]any) string {
+func eeroJSONValue(e any) string {
 	b, err := json.Marshal(e)
 	if err != nil {
 		return ""

@@ -247,6 +247,8 @@ func unifiAddrToken(addr any, groups any) string {
 }
 
 func unifiLeafLines(prefix string, e map[string]any) []string {
+	// Keep " = " reserved for the boundary between the path and the value.
+	prefix = strings.ReplaceAll(prefix, " = ", ` \u003d `)
 	lines := []string{}
 	unifiFlatten(prefix, e, &lines)
 	sort.Strings(lines)

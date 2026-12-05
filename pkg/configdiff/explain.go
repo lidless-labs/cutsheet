@@ -23,7 +23,9 @@ func AnalyzeContent(beforeContent, afterContent, vendor string) (Analysis, error
 	}
 	before := parser.Parse(beforeContent, vendor)
 	after := parser.Parse(afterContent, vendor)
-	return analyze(before, after, vendor), nil
+	analysis := analyze(before, after, vendor)
+	redactAnalysis(&analysis, before, after)
+	return analysis, nil
 }
 
 func Explain(opts Options) (Result, error) {

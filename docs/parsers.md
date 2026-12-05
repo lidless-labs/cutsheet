@@ -94,6 +94,11 @@ network calls. `configdiff.Explain()` reads the before/after configs from
 disk and writes the report bundle to the output directory. The JSON schema
 (`schema/diff-analysis-v1.schema.json`) is a stable contract.
 
+Recognized credentials appear as stable fingerprints in HTML and Markdown
+reports and in analysis JSON, including new SQLite records. For rollback
+snippets with fingerprints, retrieve the original values from the raw Git
+snapshot.
+
 ## Current Limitations
 
 - Cisco IOS/IOS XE support is an initial deterministic parser path built on
@@ -122,8 +127,6 @@ disk and writes the report bundle to the output directory. The JSON schema
   policy. A forwarded internal `443` or `22` service is not treated as router
   management-plane exposure. Default routes, VLANs, VPNs, AAA, switching
   semantics, and full ACL broadening are not represented in the eero snapshot.
-  Password fields are redacted in parser evidence with a stable fingerprint,
-  so reports can detect password changes without printing raw WiFi secrets.
 - Fortinet support is an initial deterministic parser path for FortiOS
   `config`/`edit` blocks, not full semantic emulation of every platform
   feature.

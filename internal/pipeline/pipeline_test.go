@@ -358,3 +358,34 @@ func TestEndToEndPollAnalyzeRecord(t *testing.T) {
 		t.Fatalf("PrevCommitHash = %q, want %q", analyzed.PrevCommitHash, changes[1].CommitHash)
 	}
 }
+
+func TestHandleChangePersistsRedactedAnalysis(t *testing.T) {
+	ctx := context.Background()
+	st := newTestStore(t)
+	device := createDevice(t, st, store.Device{
+		ID: "redaction", Name: "redaction", Vendor: "cisco-ios", CollectorType: "file",
+	})
+	p := New(st, t.TempDir(), testLogger())
+	const old = "example-password-old"
+	const rotated = "example-password-rotated"
+	result := snapshots.SaveResult{
+		Changed:        true,
+		CommitHash:     "fedcba9876543210fedcba9876543210fedcba98",
+		PrevCommitHash: "0123456789abcdef0123456789abcdef01234567",
+		PrevContent:    []byte("username admin password 0 " + old + "\n"),
+	}
+	change, err := p.HandleChange(ctx, device, result, []byte("username admin password 0 "+rotated+"\n"), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := st.GetChange(ctx, change.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !json.Valid([]byte(stored.AnalysisJSON)) || !strings.Contains(stored.AnalysisJSON, "redacted:") {
+		t.Fatal("stored analysis must contain valid JSON with credential fingerprints")
+	}
+	if strings.Contains(stored.AnalysisJSON, old) || strings.Contains(stored.AnalysisJSON, rotated) {
+		t.Fatal("stored analysis contains a raw credential")
+	}
+}

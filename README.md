@@ -125,6 +125,38 @@ reachable, create a token with
 `cutsheet token create --data-dir ./data --name web-ui` using the server's data
 directory. First-run mode refuses requests with proxy headers.
 
+## Why not Oxidized, RANCID, rConfig, or Batfish?
+
+| Tool | Config backup & Git history | Semantic diff & change risk scoring | Pushes config? | Deployment |
+| --- | --- | --- | --- | --- |
+| **Cutsheet** | Yes (Git-backed snapshots) | Yes (strips runtime noise, scores ACL/BGP/VLAN risk, plain-English reports) | Never (read-only) | Single Go binary or Docker |
+| Oxidized | Yes | Raw text diff only | Never | Ruby daemon |
+| RANCID | Yes | Raw unified diff emails | Never | Legacy Perl/Expect |
+| rConfig | Yes | Web diff + compliance checks | Optional | PHP/MySQL stack |
+| Batfish | No collector | Deep formal reachability modeling | Never | JVM analysis service |
+
+Keep Batfish for formal pre-change reachability modeling. Pick Cutsheet when you want an Oxidized replacement that ships as one Go binary, filters out noisy timestamp/counter churn, and tells you why a switch or firewall change is risky before it wakes you up at 2am.
+
+## FAQ
+
+**Can Cutsheet ever push configuration changes to a switch or firewall?**
+No. Cutsheet is read-only by design and only collects running configurations for snapshotting, diffing, and risk analysis.
+
+**Does Cutsheet replace Oxidized or work alongside it?**
+It can replace Oxidized directly for scheduled SSH config collection and Git history, adding structured change intelligence and a web UI in one binary.
+
+**Does Cutsheet require an external database?**
+No. It uses embedded SQLite plus a local Git repository for config history.
+
+## Part of Lidless Labs
+
+`cutsheet` is maintained by [Lidless Labs](https://lidless.dev) ([GitHub](https://github.com/lidless-labs), [cutsheet.dev](https://cutsheet.dev)). Related NetOps and homelab tools:
+
+- [watchtower](https://github.com/lidless-labs/watchtower) - self-hosted NOC dashboard for LibreNMS and Proxmox VE
+- [librenmsctrl](https://github.com/lidless-labs/librenmsctrl) - LibreNMS devices, ports, and alerts over CLI and MCP
+- [proxmox-mcp](https://github.com/lidless-labs/proxmox-mcp) - Proxmox VE MCP server and CLI with gated writes
+- [adguardctrl](https://github.com/lidless-labs/adguardctrl) - AdGuard Home DNS CLI and MCP server with confirm-gated writes
+
 ## Development
 
 Run the repository verifier with Go 1.26.11 and Node 22. It checks Go formatting, runs vet, builds the Go packages, runs their tests under the race detector (which needs a C compiler), and runs the web unit tests. [CI workflow](.github/workflows/ci.yml)

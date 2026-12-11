@@ -6,7 +6,7 @@ toolchain go1.26.11
 
 require (
 	github.com/go-git/go-git/v5 v5.19.2
-	golang.org/x/crypto v0.59.0
+	golang.org/x/crypto v0.60.0
 	modernc.org/sqlite v1.52.0
 )
 
